@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Muse Desktop (Unofficial)</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="welcome">
+    <img class="welcome-icon" src="../assets/icon.svg" alt="Muse Desktop 图标">
+    <h1>Muse Desktop</h1>
+    <p class="subtitle">非官方桌面客户端 · for muse.ai</p>
+    <p class="lead">把 Muse 装进一个桌面窗口：随开随用，托盘常驻，支持多账号窗口、双窗口并排、每窗口独立缩放和快捷键。对话本身仍在 muse.ai 上进行。</p>
+    <button id="open-muse" class="primary-btn" type="button">打开 muse.ai</button>
+    <p class="hint" id="hint">使用你自己的 Muse 账号登录。</p>
+    <section class="features">
+      <div class="feature"><span class="dot dot-a"></span><h2>托盘常驻</h2><p>关闭窗口收到托盘，点图标随时回来。</p></div>
+      <div class="feature"><span class="dot dot-b"></span><h2>多账号窗口</h2><p>默认、“工作”之外，还能继续新建账号 3、账号 4，各自独立登录、互不干扰。</p></div>
+      <div class="feature"><span class="dot dot-c"></span><h2>双窗口并排</h2><p>默认 + 工作两个窗口左右并排，托盘或 Ctrl + Shift + D 切换，重启自动恢复。</p></div>
+      <div class="feature"><span class="dot dot-d"></span><h2>每窗口缩放</h2><p>Ctrl + / − / 0 只改当前窗口，缩放跟着账号走，下次打开还在。</p></div>
+      <div class="feature"><span class="dot dot-a"></span><h2>布局记忆</h2><p>每个窗口的位置和大小都会记住，下次打开回到原处。</p></div>
+      <div class="feature"><span class="dot dot-b"></span><h2>外部链接外跳</h2><p>非 muse.ai 的链接用系统浏览器打开。</p></div>
+    </section>
+    <footer>非官方开源项目，与 Meta 无关、未经 Meta 背书。本应用不收集账号、密码或聊天内容。</footer>
+  </main>
+  <script>
+    document.getElementById('open-muse').addEventListener('click', function () {
+      if (window.museDesktop && window.museDesktop.goToMuse) {
+        window.museDesktop.goToMuse();
+      } else {
+        document.getElementById('hint').textContent = '桌面桥接未就绪，请用浏览器打开 https://muse.ai。';
+      }
+    });
+  </script>
+</body>
+</html>

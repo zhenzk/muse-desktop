@@ -1,0 +1,26 @@
+appId: unofficial.muse.desktop
+productName: Muse Desktop (Unofficial)
+directories:
+  output: dist
+files:
+  - src/**/*
+  - assets/**/*
+  - package.json
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  icon: assets/icon.ico
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: Muse Desktop (Unofficial)
+  artifactName: ${productName}-${version}-setup-${arch}.${ext}
+portable:
+  artifactName: ${productName}-${version}-portable-${arch}.${ext}
+# No code signing is configured for this community build.

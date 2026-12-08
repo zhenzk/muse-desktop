@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Muse Desktop (Unofficial) — 界面预览</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #ffffff; --text: #1c1c1e; --muted: #6b7280;
+    --accent: #0f766e; --accent-soft: #e6f4f1; --border: #e5e7eb; --radius: 16px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page { max-width: 1060px; margin: 0 auto; padding: 40px 24px 56px; }
+  .banner {
+    background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px;
+    padding: 14px 18px; font-size: 14px; line-height: 1.7; color: #78350f;
+  }
+  h1 { font-size: 26px; margin: 28px 0 4px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); font-size: 14px; margin: 0 0 28px; }
+  h2 { font-size: 18px; margin: 44px 0 14px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); overflow: hidden;
+    box-shadow: 0 8px 28px rgba(0,0,0,0.06);
+  }
+  /* ---- welcome mock ---- */
+  .welcome { max-width: 640px; margin: 0 auto; padding: 48px 24px 36px; text-align: center; }
+  .welcome-icon { width: 72px; height: 72px; border-radius: 18px; box-shadow: 0 6px 20px rgba(15,118,110,0.25); }
+  .welcome h3 { margin: 18px 0 4px; font-size: 28px; letter-spacing: -0.02em; }
+  .welcome .tag { margin: 0; color: var(--muted); font-size: 14px; }
+  .welcome .lead { margin: 18px auto 24px; max-width: 480px; color: #3f3f46; font-size: 15px; line-height: 1.7; }
+  .btn {
+    display: inline-block; border: 0; border-radius: 999px; padding: 12px 32px;
+    background: var(--accent); color: #fff; font-size: 15px; font-weight: 600;
+    box-shadow: 0 4px 14px rgba(15,118,110,0.3);
+  }
+  .welcome .hint { margin: 12px 0 0; color: var(--muted); font-size: 13px; }
+  .features { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 32px; text-align: left; }
+  .feature { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .feature h4 { margin: 8px 0 4px; font-size: 14px; }
+  .feature p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 4px; }
+  .dot-a { background: #0f766e; } .dot-b { background: #14b8a6; }
+  .dot-c { background: #f59e0b; } .dot-d { background: #64748b; }
+  .welcome footer { margin-top: 28px; color: #9ca3af; font-size: 12px; line-height: 1.6; }
+  /* ---- app window mock ---- */
+  .window { display: flex; height: 560px; }
+  .sidebar {
+    width: 260px; flex: none; background: #fafaf9; border-right: 1px solid var(--border);
+    padding: 14px 12px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .side-search {
+    border: 1px solid var(--border); border-radius: 999px; background: #fff;
+    padding: 8px 14px; font-size: 13px; color: var(--muted);
+  }
+  .side-new {
+    border: 0; border-radius: 10px; background: var(--accent); color: #fff;
+    padding: 10px; font-size: 14px; font-weight: 600; margin: 4px 0 8px; text-align: center;
+  }
+  .side-item {
+    border-radius: 10px; padding: 10px 12px; font-size: 14px; line-height: 1.4;
+  }
+  .side-item.active { background: var(--accent-soft); font-weight: 600; }
+  .side-item small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; margin-top: 2px; }
+  .side-foot { margin-top: auto; color: var(--muted); font-size: 12px; padding: 8px 4px 0; }
+  .chat { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .chat-top {
+    display: flex; align-items: center; gap: 10px; padding: 12px 18px;
+    border-bottom: 1px solid var(--border); font-size: 14px; font-weight: 600;
+  }
+  .chat-top span { color: var(--muted); font-weight: 400; font-size: 12px; }
+  .chat-body { flex: 1; overflow: hidden; padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; }
+  .msg { max-width: 78%; border-radius: 16px; padding: 12px 16px; font-size: 14px; line-height: 1.7; }
+  .msg.user { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 6px; }
+  .msg.ai { align-self: flex-start; background: #f4f4f5; border-bottom-left-radius: 6px; }
+  .msg.ai small { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+  .chat-input {
+    margin: 0 18px 16px; border: 1px solid var(--border); border-radius: 16px;
+    padding: 12px 16px; display: flex; justify-content: space-between; align-items: center;
+    color: var(--muted); font-size: 14px; background: #fff;
+  }
+  .send {
+    width: 30px; height: 30px; border-radius: 50%; background: var(--accent);
+    color: #fff; text-align: center; line-height: 30px; font-size: 15px; flex: none;
+  }
+  .note { color: var(--muted); font-size: 13px; line-height: 1.7; margin-top: 16px; }
+  /* ---- dual window mock ---- */
+  .dual { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .dual-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); overflow: hidden;
+    box-shadow: 0 8px 28px rgba(0,0,0,0.06);
+  }
+  .win-title {
+    display: flex; align-items: center; gap: 8px; padding: 10px 14px;
+    border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 600;
+    background: #fafaf9;
+  }
+  .win-title .lights { display: flex; gap: 6px; }
+  .win-title .lights i { width: 10px; height: 10px; border-radius: 50%; background: #e5e7eb; }
+  .win-title span { color: var(--muted); font-weight: 400; font-size: 12px; }
+  .dual .window { height: 420px; }
+  .dual .sidebar { width: 140px; padding: 10px 8px; }
+  .dual .side-item { font-size: 12px; padding: 8px 10px; }
+  .dual .side-new { font-size: 12px; padding: 8px; }
+  .dual .chat-top { padding: 10px 14px; font-size: 13px; }
+  .dual .chat-body { padding: 14px; gap: 12px; }
+  .dual .msg { font-size: 13px; padding: 10px 12px; }
+  .dual .chat-input { margin: 0 12px 12px; padding: 10px 12px; font-size: 13px; }
+  .dual .send { width: 26px; height: 26px; line-height: 26px; font-size: 13px; }
+  /* ---- quick chat mock ---- */
+  .quick-wrap { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+  .quick-card {
+    width: 480px; max-width: 100%; background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; overflow: hidden; box-shadow: 0 12px 32px rgba(0,0,0,0.12); flex: none;
+  }
+  .quick-card .chat-top { padding: 10px 14px; font-size: 13px; }
+  .quick-body { min-height: 170px; }
+  .quick-card .chat-input { margin: 0 14px 14px; padding: 10px 12px; font-size: 13px; }
+  .quick-card .send { width: 26px; height: 26px; line-height: 26px; font-size: 13px; }
+  .quick-note { flex: 1; min-width: 260px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="banner">界面预览（Mock 数据，仅用于看样式）。本页是静态页面，不连接 muse.ai，不含真实账号与聊天记录；按钮不跳转。</div>
+  <h1>Muse Desktop (Unofficial) — 界面预览</h1>
+  <p class="sub">样式方向：照着 Muse iOS App / 官网的干净风格——浅色、大留白、圆角、系统字体、克制的青绿色点缀。图标与文案均为原创，不使用 Meta / Muse 的品牌素材。</p>
+
+  <h2>1 · 欢迎页（首次打开）</h2>
+  <div class="card">
+    <div class="welcome">
+      <svg class="welcome-icon" viewBox="0 0 512 512" width="72" height="72" xmlns="http://www.w3.org/2000/svg">
+        <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#14B8A6"/><stop offset="1" stop-color="#0F766E"/>
+        </linearGradient></defs>
+        <rect x="8" y="8" width="496" height="496" rx="112" fill="url(#bg)"/>
+        <rect x="106" y="138" width="300" height="210" rx="48" fill="#FFFFFF"/>
+        <path d="M176 348 L176 408 L246 348 Z" fill="#FFFFFF"/>
+        <circle cx="176" cy="243" r="22" fill="#0F766E"/>
+        <circle cx="256" cy="243" r="22" fill="#0F766E"/>
+        <circle cx="336" cy="243" r="22" fill="#0F766E"/>
+      </svg>
+      <h3>Muse Desktop</h3>
+      <p class="tag">非官方桌面客户端 · for muse.ai</p>
+      <p class="lead">把 Muse 装进一个桌面窗口：随开随用，托盘常驻，支持多账号窗口、双窗口并排、每窗口独立缩放和快捷键。对话本身仍在 muse.ai 上进行。</p>
+      <span class="btn">打开 muse.ai</span>
+      <p class="hint">使用你自己的 Muse 账号登录。</p>
+      <div class="features">
+        <div class="feature"><span class="dot dot-a"></span><h4>托盘常驻</h4><p>关闭窗口收到托盘，点图标随时回来。</p></div>
+        <div class="feature"><span class="dot dot-b"></span><h4>多账号窗口</h4><p>默认、“工作”之外，还能继续新建账号 3、账号 4，各自独立登录、互不干扰。</p></div>
+        <div class="feature"><span class="dot dot-c"></span><h4>双窗口并排</h4><p>默认 + 工作两个窗口左右并排，托盘或 Ctrl + Shift + D 切换，重启自动恢复。</p></div>
+        <div class="feature"><span class="dot dot-d"></span><h4>每窗口缩放</h4><p>Ctrl + / − / 0 只改当前窗口，缩放跟着账号走，下次打开还在。</p></div>
+        <div class="feature"><span class="dot dot-a"></span><h4>布局记忆</h4><p>每个窗口的位置和大小都会记住，下次打开回到原处。</p></div>
+        <div class="feature"><span class="dot dot-b"></span><h4>外部链接外跳</h4><p>非 muse.ai 的链接用系统浏览器打开。</p></div>
+      </div>
+      <footer>非官方开源项目，与 Meta 无关、未经 Meta 背书。本应用不收集账号、密码或聊天内容。</footer>
+    </div>
+  </div>
+
+  <h2>2 · 应用窗口（进入 muse.ai 后的样子，Mock）</h2>
+  <div class="card">
+    <div class="window">
+      <aside class="sidebar">
+        <div class="side-search">搜索对话…</div>
+        <div class="side-new">＋ 新对话</div>
+        <div class="side-item active">低温酸奶大屏验收<small>今天 · 22 个组件复测</small></div>
+        <div class="side-item">芋道集成方案<small>昨天 · 网关与菜单</small></div>
+        <div class="side-item">周一部署清单<small>昨天 · 第 7 步验收</small></div>
+        <div class="side-item">PentAGI 接单<small>12-07 · 报价与授权</small></div>
+        <div class="side-foot">Muse Desktop (Unofficial) v0.3.0<br>非官方项目，与 Meta 无关</div>
+      </aside>
+      <section class="chat">
+        <div class="chat-top">低温酸奶大屏验收 <span>Mock 对话 · 仅演示样式</span></div>
+        <div class="chat-body">
+          <div class="msg user">帮我把今天的待办按上午 / 下午排一下，验收那部分放前面。</div>
+          <div class="msg ai"><small>Muse</small>好的，这是按你的日程排的版本：上午先跑第 7 步 A/B/C 验收，约 55 分钟；下午回 12 行菜单核对结果和报错原文。需要我把清单整理成打勾表吗？</div>
+          <div class="msg user">先不用，跑完我把实测值贴回来。</div>
+        </div>
+        <div class="chat-input">输入消息…<span class="send">↑</span></div>
+      </section>
+    </div>
+  </div>
+  <p class="note">说明：上面第 2 张是“壳子里长什么样”的示意，真正的对话界面由 muse.ai 提供，本应用不改动它。样式觉得对了，下一步就是按这套风格收尾并发布；觉得不对，告诉我哪里改（配色、圆角、留白、侧边栏宽度都可调）。</p>
+
+  <h2>3 · 双窗口模式（v0.2.0 新增，Mock）</h2>
+  <div class="dual">
+    <div class="dual-card">
+      <div class="win-title"><span class="lights"><i></i><i></i><i></i></span>Muse Desktop (Unofficial) — 默认 <span>左半屏</span></div>
+      <div class="window">
+        <aside class="sidebar">
+          <div class="side-search">搜索对话…</div>
+          <div class="side-new">＋ 新对话</div>
+          <div class="side-item active">低温酸奶大屏验收<small>今天 · 22 个组件复测</small></div>
+          <div class="side-item">芋道集成方案<small>昨天 · 网关与菜单</small></div>
+        </aside>
+        <section class="chat">
+          <div class="chat-top">低温酸奶大屏验收 <span>Mock 对话</span></div>
+          <div class="chat-body">
+            <div class="msg user">今天的复测 108 个点全过了吗？</div>
+            <div class="msg ai"><small>Muse</small>全过了，0 失败。唯一剩下的 NEW-12 文档小问题已经顺手修好，验收清单在包里。</div>
+          </div>
+          <div class="chat-input">输入消息…<span class="send">↑</span></div>
+        </section>
+      </div>
+    </div>
+    <div class="dual-card">
+      <div class="win-title"><span class="lights"><i></i><i></i><i></i></span>Muse Desktop (Unofficial) — 工作 <span>右半屏</span></div>
+      <div class="window">
+        <aside class="sidebar">
+          <div class="side-search">搜索对话…</div>
+          <div class="side-new">＋ 新对话</div>
+          <div class="side-item active">周一部署清单<small>昨天 · 第 7 步验收</small></div>
+          <div class="side-item">PentAGI 接单<small>12-07 · 报价与授权</small></div>
+        </aside>
+        <section class="chat">
+          <div class="chat-top">周一部署清单 <span>Mock 对话</span></div>
+          <div class="chat-body">
+            <div class="msg user">把第 7 步的 A/B/C 验收结果贴过来，帮我记一下。</div>
+            <div class="msg ai"><small>Muse</small>记下了：A Docker 全量启动、B 真实浏览器点击、C 真实数据源，三项都过且无新 P0/P1 才算验收通过。</div>
+          </div>
+          <div class="chat-input">输入消息…<span class="send">↑</span></div>
+        </section>
+      </div>
+    </div>
+  </div>
+  <p class="note">说明：双窗口是两个独立窗口左右平铺，各自用自己的账号会话（左：默认账号，右：工作账号），互不干扰；关掉其中一个不会关掉另一个。托盘菜单“打开双窗口 / 关闭双窗口”或按 Ctrl + Shift + D 切换；开着双窗口退出后，重启会自动恢复成两个窗口。窗口标题会写清是哪个账号。</p>
+
+  <h2>4 · 快速聊天小窗（v0.3.0 新增，Mock）</h2>
+  <div class="quick-wrap">
+    <div class="quick-card">
+      <div class="win-title"><span class="lights"><i></i><i></i><i></i></span>Muse — 快速聊天 <span>置顶 · 480×360 · Esc 收起</span></div>
+      <div class="chat-body quick-body">
+        <div class="msg user">帮我把这段话翻成英文，发给客户。</div>
+        <div class="msg ai"><small>Muse</small>Here is the English version: …（Mock 对话 · 仅演示样式）</div>
+      </div>
+      <div class="chat-input">输入消息…<span class="send">↑</span></div>
+    </div>
+    <div class="quick-note">
+      <p class="note" style="margin-top:0">说明：按 <b>Ctrl + Alt + M</b> 在任何软件上唤出这个小窗，输完再按一次或按 Esc 收起来；它与默认账号共用登录状态，直接打开 muse.ai，不经过欢迎页。关掉小窗不会退出应用。</p>
+      <p class="note">托盘菜单新增：快速聊天、开机启动、关闭窗口时收到托盘、启动时检查更新、检查更新、发送测试通知、关于。开机启动只在 Windows 上真正注册；更新检查要等仓库发布后才有东西可查，发布前会直接提示“尚未配置仓库地址”，不自动下载安装包。</p>
+    </div>
+  </div>
+</div>
+</body>
+</html>

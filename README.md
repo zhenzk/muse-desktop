@@ -1,0 +1,136 @@
+# Muse Desktop (Unofficial)
+
+> **免责声明：非官方开源项目，与 Meta 无关、未经 Meta 背书或授权。**
+> Muse 是 Meta 的个人 AI 助手产品。本项目只是一个桌面外壳，把
+> [muse.ai](https://muse.ai) 装进一个本地窗口，不重新实现 Muse，
+> 也不代表 Meta。仓库中不含任何 Meta / Muse 的商标、图标或品牌素材，
+> 应用图标为原创绘制。
+
+## 是什么
+
+一个 Windows 桌面客户端：打开即是一个放大的 muse.ai 窗口，带托盘、
+双窗口并排、多账号窗口、每窗口独立缩放、快速聊天小窗和快捷键。
+登录用你自己的 Muse 账号，在 muse.ai 页面内完成。
+
+## 功能
+
+- 主窗口（最小 960×640），首次打开显示本地欢迎页，点按钮进入
+  muse.ai；每个窗口的位置和大小都会记住，下次打开回到原处
+- 快速聊天：`Ctrl+Alt+M` 随时唤出一个 480×360 的小窗（置顶显示，
+  与默认账号共用登录状态，直接打开 muse.ai）；再按一次或按 `Esc`
+  收起来，关掉小窗不会退出应用；托盘菜单也有“快速聊天”
+- 双窗口：默认 + 工作两个窗口左右并排，托盘菜单“打开双窗口 /
+  关闭双窗口”或 `Ctrl+Shift+D` 切换；开着双窗口退出后，重启
+  自动恢复成两个窗口
+- 多账号：托盘菜单“切换账号”列出已有账号，点一个就打开（或聚焦）
+  它的窗口；“新开一个账号窗口”会新建账号 3、账号 4……每个账号
+  用独立会话分区（`persist:profile-3` 等），可同时登多个账号；
+  窗口标题会写清是哪个账号
+- 每窗口缩放：`Ctrl+0` / `Ctrl++` / `Ctrl+-` 只改当前窗口，缩放
+  跟着账号保存，重启还在
+- 系统托盘：显示/隐藏窗口、快速聊天、重新加载、缩放、打开开发者
+  工具、退出；关闭窗口收到托盘；单实例（重复启动会聚焦已有窗口）
+- 设置（托盘菜单和应用菜单的“设置”里都能改，存在 `settings.json`）：
+  开机启动、关闭窗口时收到托盘（默认开；关掉后关掉最后一个窗口
+  即退出应用）、启动时检查更新（默认关，不主动联网）
+- 原生通知：更新检查发现新版本、托盘菜单“发送测试通知”时会弹
+  Windows 原生通知。Muse 的回复提醒由 muse.ai 网页自己提供，
+  壳子看不到页面里的回复，不会替它发通知
+- 检查更新：托盘菜单或帮助菜单“检查更新”，到 GitHub Releases 查
+  最新版；发现新版会弹通知并问你要不要打开下载页。**不自动下载
+  安装包**（自动更新需要 electron-updater 和已发布的 Release，
+  本版不做）。仓库还没发布，`package.json` 的 repository 还是
+  `<你的账号>` 占位时，检查更新会直接告诉你“尚未配置仓库地址”，
+  不会报错；也可以用环境变量 `MUSE_DESKTOP_UPDATE_REPO=owner/repo`
+  指定一个已发布的仓库来测试这条链路
+- 外部链接：非 muse.ai 的链接用系统默认浏览器打开，不在应用内打开
+- 快捷键：`Ctrl+R` 刷新，`Ctrl+0` / `Ctrl++` / `Ctrl+-` 缩放，
+  `Ctrl+Shift+D` 双窗口切换，`Ctrl+Alt+M` 快速聊天，
+  `Ctrl+Shift+I` 开发者工具
+- 菜单栏在 Windows 上默认隐藏（按 `Alt` 呼出）
+
+## 开发用命令行参数
+
+```powershell
+npm start -- --dual              # 直接以双窗口模式启动
+npm start -- --profile=工作       # 只打开“工作”账号的窗口
+npm start -- --profile=账号 3     # 只打开指定账号的窗口
+npm start -- --quick-chat        # 启动时同时打开快速聊天小窗
+npm start -- --check-update      # 启动时跑一次更新检查并记日志
+npm start -- --test-notification # 启动时发一条测试通知
+```
+
+`--profile` 按账号 id 或显示名匹配（`default` / `work` / `账号 3`），
+找不到就打开默认窗口。双窗口模式下两个窗口会放小最小尺寸
+（480×600），以便在较窄的屏幕上也能左右并排。
+
+## 安装
+
+- **等发布后**：从本仓库的 Releases 页下载 Windows 安装包
+  （NSIS）或便携版，解压/安装后运行。
+- **现在**：仓库里没有预编译的 exe，需要自己构建（见下）。
+
+## 从源码构建（Windows）
+
+需要 Windows 10/11 x64、Node.js 24 LTS。
+
+```powershell
+git clone https://github.com/<你的账号>/muse-desktop.git
+cd muse-desktop
+npm ci
+npm run dist:win
+```
+
+构建产物在 `dist/`：
+
+- `Muse Desktop (Unofficial)-0.3.0-setup-x64.exe`：NSIS 安装包
+- `Muse Desktop (Unofficial)-0.3.0-portable-x64.exe`：便携版
+
+只想看解包后的目录（不做安装包）：
+
+```powershell
+npm run pack:win-dir
+```
+
+> 注意：在 Linux 上跑 `npm run dist:win` 的 NSIS 安装包需要
+> `wine`（electron-builder 用 wine 运行 makensis）；没有 wine 时
+> NSIS 步骤会失败，但 `pack:win-dir`（解包目录）不受影响。
+> 正式的安装包请走上面说的 GitHub Actions（windows-latest）。
+
+开发运行（需要图形界面）：
+
+```powershell
+npm start
+```
+
+## Windows 安装包是怎么产生的
+
+本仓库不提交任何预编译产物。Windows 构建由 GitHub Actions
+完成：`.github/workflows/build-windows.yml` 在 `windows-latest`
+上跑 `npm ci` + `npm run dist:win`，把安装包和便携版作为
+Artifacts 上传。打 tag `v*` 或在 Actions 页手动触发即可。
+
+## 隐私
+
+- 无遥测、无统计、无账号收集。
+- 登录在 muse.ai 页面内完成，应用不接触你的账号和密码。
+- 聊天内容只保存在 muse.ai 的会话与浏览器分区里；本应用本地只存
+  `profiles.json`（账号 id / 显示名 / 会话分区、窗口位置大小、
+  每账号缩放、双窗口开关）和 `settings.json`（开机启动、收到托盘、
+  启动时检查更新），不含账号与聊天内容。
+
+## 技术
+
+Electron + 纯 JavaScript，无 TypeScript 构建步骤。
+`nodeIntegration` 关闭，`contextIsolation` 开启；preload 只暴露
+版本号和“打开 muse.ai”两个接口。
+
+## 许可证
+
+MIT，见 [LICENSE](LICENSE)。
+
+## 参考
+
+同类独立开源项目（均为 muse.ai 的桌面外壳，与本项目无隶属关系）：
+SeanShaffer88/MuseDesktop、xusofty-cyber/muse-ai-Desktop、
+Kongbai333/muse-desktop。

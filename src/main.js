@@ -1,0 +1,971 @@
+'use strict';
+
+/**
+ * Muse Desktop (Unofficial) — v0.3.0
+ * An open-source Electron shell that loads https://muse.ai in a desktop
+ * window. It does NOT reimplement Muse, and it is not made by, endorsed
+ * by, or affiliated with Meta.
+ *
+ * Privacy: no telemetry. Sign-in happens on the muse.ai page itself;
+ * the app never sees or stores your Muse credentials. Locally it only
+ * stores profiles (id, label, session partition), window bounds,
+ * per-profile zoom and the dual-mode flag in profiles.json, plus
+ * settings (openAtLogin, closeToTray, checkUpdateOnStartup) in
+ * settings.json under the app's userData directory.
+ */
+
+const { app, BrowserWindow, Tray, Menu, nativeImage, shell, ipcMain, dialog, screen, globalShortcut, Notification } = require('electron');
+const path = require('path');
+const fs = require('fs');
+
+const APP_ID = 'unofficial.muse.desktop';
+const APP_VERSION = '0.3.0';
+const MUSE_URL = 'https://muse.ai';
+const WELCOME_FILE = path.join(__dirname, 'welcome.html');
+const ICON_PNG = path.join(__dirname, '..', 'assets', 'icon.png');
+const PROFILES_FILE = path.join(app.getPath('userData'), 'profiles.json');
+const SETTINGS_FILE = path.join(app.getPath('userData'), 'settings.json');
+const LEGACY_STATE_FILE = path.join(app.getPath('userData'), 'window-state.json');
+
+const BUILTIN_PROFILES = [
+  { id: 'default', label: '默认', partition: undefined },
+  { id: 'work', label: '工作', partition: 'persist:work' },
+];
+
+const MIN_SINGLE = { width: 960, height: 640 };
+const MIN_DUAL = { width: 480, height: 600 };
+const QUICK_CHAT = { width: 480, height: 360, minWidth: 420, minHeight: 300 };
+
+app.setAppUserModelId(APP_ID);
+
+let tray = null;
+let quitting = false;
+let mainWin = null;
+let quickWin = null;
+let tiling = false;
+const windows = new Map(); // profile id -> BrowserWindow
+const boundsTimers = new Map(); // profile id -> timeout
+
+function log(...args) {
+  console.log('[main]', ...args);
+}
+
+// Surface main-process failures in the log instead of dying silently.
+process.on('uncaughtException', (err) => log('uncaughtException:', (err && err.stack) || err));
+process.on('unhandledRejection', (reason) => log('unhandledRejection:', (reason && reason.stack) || reason));
+
+// ---------------------------------------------------------------- settings
+
+function defaultSettings() {
+  return { openAtLogin: false, closeToTray: true, checkUpdateOnStartup: false };
+}
+
+function loadSettings() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
+    return { ...defaultSettings(), ...(raw || {}) };
+  } catch {
+    return defaultSettings();
+  }
+}
+
+const settings = loadSettings();
+
+function saveSettings() {
+  try {
+    fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true });
+    fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2));
+  } catch (err) {
+    log('save settings failed:', err.message);
+  }
+}
+
+// On Windows this registers the app for login; on Linux/macOS the call
+// is a no-op or may be unsupported — it is wrapped so a failure here
+// never blocks startup.
+function applyLoginItem() {
+  try {
+    app.setLoginItemSettings({ openAtLogin: !!settings.openAtLogin });
+    let applied = null;
+    try {
+      applied = app.getLoginItemSettings().openAtLogin;
+    } catch {
+      // getLoginItemSettings may be unavailable on some platforms.
+    }
+    log('login item: requested', settings.openAtLogin, '-> applied', applied, process.platform === 'win32' ? '' : '(non-Windows: startup registration is a no-op here)');
+  } catch (err) {
+    log('setLoginItemSettings failed:', err.message);
+  }
+}
+
+// ---------------------------------------------------------------- profiles state
+
+function defaultState() {
+  return {
+    version: 2,
+    dualMode: false,
+    profiles: BUILTIN_PROFILES.map((p) => ({ ...p, bounds: null, zoom: 1 })),
+  };
+}
+
+function loadState() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(PROFILES_FILE, 'utf8'));
+    if (raw && Array.isArray(raw.profiles) && raw.profiles.length > 0) {
+      const profiles = raw.profiles.map((p) => ({
+        id: String(p.id),
+        label: String(p.label || p.id),
+        partition: p.partition === undefined ? undefined : String(p.partition),
+        bounds: p.bounds && typeof p.bounds.width === 'number' ? p.bounds : null,
+        zoom: typeof p.zoom === 'number' ? p.zoom : 1,
+      }));
+      // Built-in profiles must always exist.
+      for (const b of BUILTIN_PROFILES) {
+        if (!profiles.some((p) => p.id === b.id)) profiles.unshift({ ...b, bounds: null, zoom: 1 });
+      }
+      return { version: 2, dualMode: !!raw.dualMode, profiles };
+    }
+  } catch {
+    // No usable profiles file yet; fall through to defaults / migration.
+  }
+  const st = defaultState();
+  // Migrate v0.1.0 single-window bounds (window-state.json) into the
+  // default profile once; the legacy file is left alone.
+  try {
+    const legacy = JSON.parse(fs.readFileSync(LEGACY_STATE_FILE, 'utf8'));
+    if (legacy && typeof legacy.width === 'number') {
+      st.profiles[0].bounds = { width: legacy.width, height: legacy.height, x: legacy.x, y: legacy.y };
+    }
+  } catch {
+    // No legacy state; nothing to migrate.
+  }
+  return st;
+}
+
+const state = loadState();
+
+function saveState() {
+  try {
+    fs.mkdirSync(path.dirname(PROFILES_FILE), { recursive: true });
+    fs.writeFileSync(PROFILES_FILE, JSON.stringify(state, null, 2));
+  } catch (err) {
+    log('save profiles state failed:', err.message);
+  }
+}
+
+function getProfile(idOrLabel) {
+  return state.profiles.find((p) => p.id === idOrLabel || p.label === idOrLabel) || null;
+}
+
+function createProfile() {
+  let n = 3;
+  const used = new Set(state.profiles.map((p) => p.id));
+  while (used.has(`profile-${n}`)) n++;
+  const p = { id: `profile-${n}`, label: `账号 ${n}`, partition: `persist:profile-${n}`, bounds: null, zoom: 1 };
+  state.profiles.push(p);
+  saveState();
+  log('profile created:', p.id, p.label, 'partition', p.partition);
+  refreshMenus();
+  return p;
+}
+
+// ---------------------------------------------------------------- helpers
+
+function isMuseUrl(url) {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && (u.hostname === 'muse.ai' || u.hostname.endsWith('.muse.ai'));
+  } catch {
+    return false;
+  }
+}
+
+function isWelcomeUrl(url) {
+  return url.startsWith('file://');
+}
+
+function openExternal(url) {
+  shell.openExternal(url).catch((err) => log('openExternal failed:', err.message));
+}
+
+function getActiveWindow() {
+  return BrowserWindow.getFocusedWindow() || mainWin || [...windows.values()][0] || null;
+}
+
+function showAbout() {
+  dialog.showMessageBox({
+    type: 'info',
+    title: 'Muse Desktop (Unofficial)',
+    message: `Muse Desktop (Unofficial) v${APP_VERSION}`,
+    detail: '非官方开源项目，与 Meta 无关、未经 Meta 背书。\n本应用只是一个桌面外壳，在窗口内打开 muse.ai；\n请使用你自己的 Muse 账号登录。',
+  });
+}
+
+// ---------------------------------------------------------------- notifications
+
+function showNotification(title, body, onClickUrl) {
+  try {
+    if (!Notification.isSupported()) {
+      log('notification not supported on this platform');
+      return false;
+    }
+    const n = new Notification({ title, body });
+    if (onClickUrl) n.on('click', () => openExternal(onClickUrl));
+    n.show();
+    log('notification shown:', title);
+    return true;
+  } catch (err) {
+    log('notification failed:', err.message);
+    return false;
+  }
+}
+
+function showTestNotification() {
+  const ok = showNotification(
+    'Muse Desktop 测试通知',
+    '这是一条来自桌面客户端的原生通知。Muse 的回复提醒由 muse.ai 网页自己提供。'
+  );
+  log('test notification shown:', ok, 'supported:', Notification.isSupported());
+}
+
+// ---------------------------------------------------------------- update check
+
+function getRepositoryField() {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+    const r = pkg.repository;
+    return typeof r === 'string' ? r : (r && r.url) || '';
+  } catch {
+    return '';
+  }
+}
+
+// Returns { owner, repo, source } or null when no real repo is configured.
+// The repo is not published yet, so the placeholder in package.json
+// (<你的账号>) intentionally yields null instead of a failed request.
+function getUpdateRepo() {
+  // Env override takes the plain `owner/repo` form.
+  const envRepo = (process.env.MUSE_DESKTOP_UPDATE_REPO || '').trim();
+  if (envRepo) {
+    const m = envRepo.match(/^([^/\s]+)\/([^/\s]+)$/);
+    if (m && !m[1].includes('<') && !m[2].includes('<')) {
+      return { owner: m[1], repo: m[2], source: 'env' };
+    }
+    log('update check: ignoring malformed MUSE_DESKTOP_UPDATE_REPO:', envRepo);
+  }
+  // package.json repository is a full URL.
+  const raw = getRepositoryField();
+  const m = raw.match(/github\.com[/:]([^/\s]+)\/([^/\s#?]+?)(?:\.git)?(?:[#?].*)?$/);
+  if (!m) return null;
+  const owner = m[1];
+  const repo = m[2];
+  if (owner.includes('<') || repo.includes('<') || owner === '你的账号') return null;
+  return { owner, repo, source: 'package.json' };
+}
+
+function parseVersion(v) {
+  return String(v).replace(/^v/, '').split('.').map((n) => parseInt(n, 10) || 0);
+}
+
+function compareVersions(a, b) {
+  const pa = parseVersion(a);
+  const pb = parseVersion(b);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
+// No auto-download: that needs electron-updater plus a published release,
+// which is out of scope. A newer release only notifies and offers to
+// open the release page in the system browser.
+async function checkForUpdate(manual) {
+  const repo = getUpdateRepo();
+  if (!repo) {
+    log('update check skipped: repository not configured (set package.json repository or MUSE_DESKTOP_UPDATE_REPO=owner/repo)');
+    if (manual) {
+      dialog.showMessageBox({
+        type: 'info',
+        title: '检查更新',
+        message: '尚未配置仓库地址',
+        detail: '本项目还没有发布到 GitHub。发布后把 package.json 的 repository 改成真实仓库地址，或设置环境变量 MUSE_DESKTOP_UPDATE_REPO=owner/repo，再检查更新。',
+      });
+    }
+    return { status: 'not-configured' };
+  }
+  const url = `https://api.github.com/repos/${repo.owner}/${repo.repo}/releases/latest`;
+  log('update check: querying', url, `(source: ${repo.source})`);
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'muse-desktop', Accept: 'application/vnd.github+json' },
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!res.ok) {
+      log('update check failed: HTTP', res.status);
+      if (manual) {
+        dialog.showMessageBox({
+          type: 'warning',
+          title: '检查更新',
+          message: `检查更新失败（HTTP ${res.status}）`,
+          detail: '请检查网络，或稍后再试。',
+        });
+      }
+      return { status: 'error', httpStatus: res.status };
+    }
+    const data = await res.json();
+    const latest = String(data.tag_name || '').replace(/^v/, '');
+    const cmp = compareVersions(latest, APP_VERSION);
+    if (cmp > 0) {
+      log('update available: latest', latest, '> current', APP_VERSION);
+      showNotification('Muse Desktop 有新版本', `发现 v${latest}，当前 v${APP_VERSION}。点我打开下载页。`, data.html_url);
+      const { response } = await dialog.showMessageBox({
+        type: 'info',
+        title: '发现新版本',
+        message: `Muse Desktop v${latest} 已发布（当前 v${APP_VERSION}）。`,
+        detail: '本应用不自动下载安装包。点“打开发布页”到 GitHub Releases 下载新版本。',
+        buttons: ['打开发布页', '稍后'],
+        defaultId: 0,
+        cancelId: 1,
+      });
+      if (response === 0 && data.html_url) openExternal(data.html_url);
+      return { status: 'available', latest };
+    }
+    log('update check: up to date (latest', latest + ', current', APP_VERSION + ')');
+    if (manual) {
+      dialog.showMessageBox({
+        type: 'info',
+        title: '检查更新',
+        message: `已是最新版本（v${APP_VERSION}）。`,
+      });
+    }
+    return { status: 'up-to-date', latest };
+  } catch (err) {
+    log('update check error:', err.message);
+    if (manual) {
+      dialog.showMessageBox({
+        type: 'warning',
+        title: '检查更新',
+        message: '检查更新失败',
+        detail: String((err && err.message) || err),
+      });
+    }
+    return { status: 'error', error: String((err && err.message) || err) };
+  }
+}
+
+// ---------------------------------------------------------------- windows
+
+function saveWindowBounds(win) {
+  try {
+    if (!win || win.isDestroyed() || win.isMaximized()) return;
+    if (state.dualMode || tiling) return; // tiled bounds are computed, not remembered
+    const b = win.getBounds();
+    win.profile.bounds = { width: b.width, height: b.height, x: b.x, y: b.y };
+    saveState();
+  } catch (err) {
+    log('save bounds failed:', err.message);
+  }
+}
+
+function scheduleBoundsSave(win) {
+  if (!win || win.isDestroyed() || !win.profile) return;
+  if (state.dualMode || tiling) return;
+  const id = win.profile.id;
+  if (boundsTimers.has(id)) clearTimeout(boundsTimers.get(id));
+  boundsTimers.set(id, setTimeout(() => {
+    boundsTimers.delete(id);
+    saveWindowBounds(win);
+  }, 300));
+}
+
+function setZoom(win, factor) {
+  if (!win || win.isDestroyed()) return;
+  const next = Math.min(2.0, Math.max(0.5, Math.round(factor * 10) / 10));
+  win.webContents.setZoomFactor(next);
+  if (win.profile) {
+    win.profile.zoom = next;
+    saveState();
+    log('zoom saved:', next, 'for profile', win.profile.id);
+  }
+}
+
+function zoomStep(win, delta) {
+  if (!win || win.isDestroyed()) return;
+  setZoom(win, win.webContents.getZoomFactor() + delta);
+}
+
+function maybeQuitWhenNoWindows() {
+  if (quitting || settings.closeToTray) return;
+  const anyVisible = [...windows.values()].some((w) => !w.isDestroyed() && w.isVisible());
+  const qcVisible = quickWin && !quickWin.isDestroyed() && quickWin.isVisible();
+  if (!anyVisible && !qcVisible) {
+    log('no windows left and close-to-tray is off — quitting');
+    quitting = true;
+    app.quit();
+  }
+}
+
+function createWindow(profile, opts = {}) {
+  const existing = windows.get(profile.id);
+  if (existing && !existing.isDestroyed()) {
+    existing.show();
+    existing.focus();
+    return existing;
+  }
+
+  const bounds = opts.bounds || profile.bounds || { width: 1200, height: 800 };
+  const min = state.dualMode ? MIN_DUAL : MIN_SINGLE;
+  const win = new BrowserWindow({
+    width: bounds.width || 1200,
+    height: bounds.height || 800,
+    x: typeof bounds.x === 'number' ? bounds.x : undefined,
+    y: typeof bounds.y === 'number' ? bounds.y : undefined,
+    minWidth: min.width,
+    minHeight: min.height,
+    show: false,
+    autoHideMenuBar: true,
+    backgroundColor: '#F7F7F5',
+    title: `Muse Desktop (Unofficial) — ${profile.label}`,
+    icon: fs.existsSync(ICON_PNG) ? nativeImage.createFromPath(ICON_PNG) : undefined,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      partition: profile.partition,
+    },
+  });
+
+  win.profile = profile;
+  windows.set(profile.id, win);
+  if (profile.id === 'default' && !mainWin) mainWin = win;
+
+  const zoom = typeof profile.zoom === 'number' ? profile.zoom : 1;
+  win.webContents.setZoomFactor(zoom);
+  log('zoom restored:', zoom, 'for profile', profile.id);
+
+  win.loadFile(WELCOME_FILE);
+  log('window created, profile:', profile.id, `(${profile.label})`, 'partition:', profile.partition || 'default', 'bounds:', JSON.stringify(win.getBounds()));
+
+  // Show once the first frame is ready (avoids a white flash).
+  win.once('ready-to-show', () => {
+    win.show();
+    log('window shown, profile:', profile.id);
+  });
+
+  win.webContents.on('did-finish-load', () => {
+    log('did-finish-load:', win.webContents.getURL());
+  });
+
+  // Links that would open a new window: keep muse.ai inside the app,
+  // send everything else to the system browser.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (isMuseUrl(url)) {
+      win.loadURL(url);
+      return { action: 'deny' };
+    }
+    if (url.startsWith('http://') || url.startsWith('https://')) openExternal(url);
+    return { action: 'deny' };
+  });
+
+  // In-page navigation to anywhere other than muse.ai / the welcome
+  // page leaves the app instead.
+  win.webContents.on('will-navigate', (event, url) => {
+    if (isMuseUrl(url) || isWelcomeUrl(url)) return;
+    event.preventDefault();
+    openExternal(url);
+  });
+
+  win.on('resize', () => scheduleBoundsSave(win));
+  win.on('move', () => scheduleBoundsSave(win));
+
+  win.on('show', () => {
+    if (state.dualMode) tileDualWindows();
+    refreshMenus();
+  });
+  win.on('hide', () => refreshMenus());
+
+  // Closing the window hides it to the tray when close-to-tray is on
+  // (the default); when it is off, closing the last window quits.
+  win.on('close', (event) => {
+    if (quitting) return;
+    if (settings.closeToTray) {
+      event.preventDefault();
+      saveWindowBounds(win);
+      win.hide();
+      log('window hidden to tray, profile:', profile.id);
+    } else {
+      saveWindowBounds(win);
+      log('window closed (close-to-tray off), profile:', profile.id);
+    }
+  });
+
+  win.on('closed', () => {
+    windows.delete(profile.id);
+    if (mainWin === win) mainWin = null;
+    refreshMenus();
+    maybeQuitWhenNoWindows();
+  });
+
+  return win;
+}
+
+function openProfileWindow(profile) {
+  const win = createWindow(profile);
+  if (win && !win.isDestroyed()) {
+    win.show();
+    win.focus();
+  }
+  return win;
+}
+
+// ---------------------------------------------------------------- quick chat
+
+// Small floating window over whatever the user is doing. It shares the
+// default profile's session partition, so the user stays signed in, and
+// loads muse.ai directly (not the welcome page). Closing it only hides
+// it; it never quits the app.
+function createQuickChatWindow() {
+  if (quickWin && !quickWin.isDestroyed()) return quickWin;
+  const area = screen.getPrimaryDisplay().workArea;
+  const win = new BrowserWindow({
+    width: QUICK_CHAT.width,
+    height: QUICK_CHAT.height,
+    minWidth: QUICK_CHAT.minWidth,
+    minHeight: QUICK_CHAT.minHeight,
+    x: Math.round(area.x + (area.width - QUICK_CHAT.width) / 2),
+    y: Math.round(area.y + (area.height - QUICK_CHAT.height) / 2),
+    show: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    autoHideMenuBar: true,
+    backgroundColor: '#F7F7F5',
+    title: 'Muse — 快速聊天',
+    icon: fs.existsSync(ICON_PNG) ? nativeImage.createFromPath(ICON_PNG) : undefined,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      partition: getProfile('default').partition,
+    },
+  });
+  quickWin = win;
+
+  win.loadURL(MUSE_URL);
+  log('quick chat window created, partition: default (shared with default profile), url:', MUSE_URL);
+
+  win.once('ready-to-show', () => {
+    win.show();
+    log('quick chat window shown');
+  });
+
+  win.webContents.on('did-finish-load', () => {
+    // Title distinguishes a real page from Chromium's error page
+    // (an error page still fires did-finish-load with the failed URL).
+    log('quick chat did-finish-load:', win.webContents.getURL(), 'title:', JSON.stringify(win.webContents.getTitle()));
+  });
+  win.webContents.on('did-fail-load', (_event, code, desc, url, isMainFrame) => {
+    log('quick chat did-fail-load:', code, desc, url, 'mainFrame:', !!isMainFrame);
+  });
+
+  // Esc hides the quick chat window.
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && input.key === 'Escape') {
+      event.preventDefault();
+      hideQuickChat();
+    }
+  });
+
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (isMuseUrl(url)) {
+      win.loadURL(url);
+      return { action: 'deny' };
+    }
+    if (url.startsWith('http://') || url.startsWith('https://')) openExternal(url);
+    return { action: 'deny' };
+  });
+
+  // Only muse.ai may load here. Dropped files must not navigate the
+  // window away: file:// (and anything else non-muse) is blocked, while
+  // a drop straight into the muse.ai composer is handled by the page
+  // itself and never reaches this handler.
+  win.webContents.on('will-navigate', (event, url) => {
+    if (isMuseUrl(url)) return;
+    event.preventDefault();
+    if (url.startsWith('http://') || url.startsWith('https://')) openExternal(url);
+    else log('quick chat navigation blocked:', url);
+  });
+
+  win.on('close', (event) => {
+    if (!quitting) {
+      event.preventDefault();
+      win.hide();
+      log('quick chat hidden');
+    }
+  });
+
+  win.on('closed', () => {
+    quickWin = null;
+    refreshMenus();
+  });
+
+  return win;
+}
+
+function showQuickChat() {
+  const win = createQuickChatWindow();
+  if (win && !win.isDestroyed()) {
+    win.show();
+    win.focus();
+    log('quick chat shown');
+  }
+}
+
+function hideQuickChat() {
+  if (quickWin && !quickWin.isDestroyed() && quickWin.isVisible()) {
+    quickWin.hide();
+    log('quick chat hidden');
+  }
+}
+
+function toggleQuickChat() {
+  if (quickWin && !quickWin.isDestroyed() && quickWin.isVisible()) hideQuickChat();
+  else showQuickChat();
+}
+
+// ---------------------------------------------------------------- dual mode
+
+function getDualProfiles() {
+  return [getProfile('default'), getProfile('work')];
+}
+
+function boundsEqual(a, b) {
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}
+
+function tileDualWindows() {
+  const left = windows.get('default');
+  const right = windows.get('work');
+  if (!left || left.isDestroyed() || !right || right.isDestroyed()) return false;
+  if (!left.isVisible() || !right.isVisible()) return false;
+  const area = screen.getPrimaryDisplay().workArea;
+  const half = Math.floor(area.width / 2);
+  const leftBounds = { x: area.x, y: area.y, width: half, height: area.height };
+  const rightBounds = { x: area.x + half, y: area.y, width: area.width - half, height: area.height };
+  // Only re-tile (and log) when the windows are not already at the
+  // computed bounds — show events fire repeatedly and used to log
+  // the same tiling 6 times per launch.
+  if (boundsEqual(left.getBounds(), leftBounds) && boundsEqual(right.getBounds(), rightBounds)) return true;
+  tiling = true;
+  try {
+    for (const [win, bounds] of [[left, leftBounds], [right, rightBounds]]) {
+      win.setMinimumSize(MIN_DUAL.width, MIN_DUAL.height);
+      if (win.isMaximized()) win.unmaximize();
+      win.setBounds(bounds);
+    }
+  } finally {
+    tiling = false;
+  }
+  log('dual tiled: left', JSON.stringify(left.getBounds()), 'right', JSON.stringify(right.getBounds()), 'workArea', JSON.stringify(area));
+  return true;
+}
+
+function setDualMode(on) {
+  state.dualMode = !!on;
+  saveState();
+  if (state.dualMode) {
+    log('dual mode on');
+    const left = openProfileWindow(getProfile('default'));
+    const right = openProfileWindow(getProfile('work'));
+    if (left && !left.isDestroyed()) left.show();
+    if (right && !right.isDestroyed()) right.show();
+    tileDualWindows();
+  } else {
+    log('dual mode off');
+    const primary = windows.get('default');
+    const secondary = windows.get('work');
+    if (secondary && !secondary.isDestroyed()) {
+      secondary.setMinimumSize(MIN_SINGLE.width, MIN_SINGLE.height);
+      secondary.hide();
+    }
+    if (primary && !primary.isDestroyed()) {
+      primary.setMinimumSize(MIN_SINGLE.width, MIN_SINGLE.height);
+      if (primary.isMaximized()) primary.unmaximize();
+      const b = primary.profile && primary.profile.bounds;
+      if (b) primary.setBounds({ width: b.width, height: b.height, x: b.x, y: b.y });
+      primary.show();
+      primary.focus();
+    }
+  }
+  refreshMenus();
+}
+
+function toggleDualMode() {
+  log('dual toggle requested, current:', state.dualMode);
+  setDualMode(!state.dualMode);
+}
+
+// ---------------------------------------------------------------- menus
+
+function profileMenuItems() {
+  return state.profiles.map((p) => {
+    const win = windows.get(p.id);
+    const open = !!(win && !win.isDestroyed() && win.isVisible());
+    return {
+      label: p.label,
+      type: 'checkbox',
+      checked: open,
+      click: () => openProfileWindow(p),
+    };
+  });
+}
+
+function settingsMenuItems() {
+  return [
+    {
+      label: '开机启动',
+      type: 'checkbox',
+      checked: settings.openAtLogin,
+      click: (item) => {
+        settings.openAtLogin = item.checked;
+        saveSettings();
+        applyLoginItem();
+        refreshMenus();
+      },
+    },
+    {
+      label: '关闭窗口时收到托盘',
+      type: 'checkbox',
+      checked: settings.closeToTray,
+      click: (item) => {
+        settings.closeToTray = item.checked;
+        saveSettings();
+        log('closeToTray set to', settings.closeToTray);
+        refreshMenus();
+      },
+    },
+    {
+      label: '启动时检查更新',
+      type: 'checkbox',
+      checked: settings.checkUpdateOnStartup,
+      click: (item) => {
+        settings.checkUpdateOnStartup = item.checked;
+        saveSettings();
+        log('checkUpdateOnStartup set to', settings.checkUpdateOnStartup);
+        refreshMenus();
+      },
+    },
+  ];
+}
+
+function buildMenu() {
+  const template = [
+    {
+      label: '文件',
+      submenu: [
+        { label: '快速聊天', accelerator: 'CmdOrCtrl+Alt+M', click: () => toggleQuickChat() },
+        { type: 'separator' },
+        ...state.profiles.map((p) => {
+          const item = { label: `新建窗口（${p.label}）`, click: () => openProfileWindow(p) };
+          if (p.id === 'default') item.accelerator = 'CmdOrCtrl+N';
+          if (p.id === 'work') item.accelerator = 'CmdOrCtrl+Shift+N';
+          return item;
+        }),
+        { label: '新开一个账号窗口', click: () => openProfileWindow(createProfile()) },
+        { type: 'separator' },
+        { label: '重新加载', accelerator: 'CmdOrCtrl+R', click: () => getActiveWindow()?.reload() },
+        { type: 'separator' },
+        { label: '退出', accelerator: 'CmdOrCtrl+Q', click: () => { quitting = true; app.quit(); } },
+      ],
+    },
+    {
+      label: '查看',
+      submenu: [
+        { label: '放大', accelerator: 'CmdOrCtrl+=', click: () => zoomStep(getActiveWindow(), 0.1) },
+        { label: '缩小', accelerator: 'CmdOrCtrl+-', click: () => zoomStep(getActiveWindow(), -0.1) },
+        { label: '重置缩放', accelerator: 'CmdOrCtrl+0', click: () => setZoom(getActiveWindow(), 1) },
+        { type: 'separator' },
+        { label: '双窗口切换', accelerator: 'CmdOrCtrl+Shift+D', click: () => toggleDualMode() },
+        { type: 'separator' },
+        { label: '开发者工具', accelerator: 'CmdOrCtrl+Shift+I', click: () => getActiveWindow()?.webContents.toggleDevTools() },
+        { label: '全屏切换', accelerator: 'F11', click: () => { const w = getActiveWindow(); if (w) w.setFullScreen(!w.isFullScreen()); } },
+      ],
+    },
+    {
+      label: '设置',
+      submenu: settingsMenuItems(),
+    },
+    {
+      label: '帮助',
+      submenu: [
+        { label: '检查更新', click: () => checkForUpdate(true) },
+        { label: '关于', click: () => showAbout() },
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+function buildTrayMenu() {
+  return Menu.buildFromTemplate([
+    { label: '快速聊天', accelerator: 'CmdOrCtrl+Alt+M', click: () => toggleQuickChat() },
+    { label: '显示窗口', click: () => { const w = getActiveWindow(); if (w) { w.show(); w.focus(); } } },
+    { label: '重新加载', click: () => getActiveWindow()?.reload() },
+    { type: 'separator' },
+    { label: state.dualMode ? '关闭双窗口' : '打开双窗口', click: () => toggleDualMode() },
+    { label: '切换账号', submenu: profileMenuItems() },
+    { label: '新开一个账号窗口', click: () => openProfileWindow(createProfile()) },
+    { type: 'separator' },
+    { label: '放大', click: () => zoomStep(getActiveWindow(), 0.1) },
+    { label: '缩小', click: () => zoomStep(getActiveWindow(), -0.1) },
+    { label: '重置缩放', click: () => setZoom(getActiveWindow(), 1) },
+    { label: '打开开发者工具', click: () => getActiveWindow()?.webContents.toggleDevTools() },
+    { type: 'separator' },
+    ...settingsMenuItems(),
+    { type: 'separator' },
+    { label: '检查更新', click: () => checkForUpdate(true) },
+    { label: '发送测试通知', click: () => showTestNotification() },
+    { label: '关于', click: () => showAbout() },
+    { type: 'separator' },
+    { label: '退出', click: () => { quitting = true; app.quit(); } },
+  ]);
+}
+
+function refreshMenus() {
+  try {
+    buildMenu();
+  } catch (err) {
+    log('rebuild app menu failed:', err.message);
+  }
+  try {
+    if (tray) tray.setContextMenu(buildTrayMenu());
+  } catch (err) {
+    log('rebuild tray menu failed:', err.message);
+  }
+}
+
+function createTray() {
+  try {
+    if (!fs.existsSync(ICON_PNG)) {
+      log('tray skipped: icon.png missing');
+      return;
+    }
+    const image = nativeImage.createFromPath(ICON_PNG).resize({ width: 16, height: 16 });
+    tray = new Tray(image);
+    tray.setToolTip('Muse Desktop (Unofficial)');
+    tray.setContextMenu(buildTrayMenu());
+    tray.on('click', () => {
+      const w = getActiveWindow();
+      if (!w) return;
+      if (w.isVisible()) w.hide();
+      else { w.show(); w.focus(); }
+    });
+    log('tray created');
+  } catch (err) {
+    log('tray failed (continuing without tray):', err.message);
+  }
+}
+
+// ---------------------------------------------------------------- startup
+
+const argv = process.argv.slice(2);
+const cliDual = argv.includes('--dual');
+const cliQuickChat = argv.includes('--quick-chat');
+const cliCheckUpdate = argv.includes('--check-update');
+const cliTestNotification = argv.includes('--test-notification');
+let cliProfileName = null;
+for (const a of argv) {
+  const m = a.match(/^--profile=(.+)$/);
+  if (m) cliProfileName = m[1];
+}
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    const w = getActiveWindow() || createWindow(getProfile('default'));
+    w.show();
+    w.focus();
+  });
+
+  ipcMain.handle('go-to-muse', (event) => {
+    const w = BrowserWindow.fromWebContents(event.sender);
+    if (w && !w.isDestroyed()) {
+      log('welcome -> muse.ai');
+      w.loadURL(MUSE_URL);
+    }
+  });
+
+  app.whenReady().then(() => {
+    log('app ready, electron', process.versions.electron, 'node', process.versions.node);
+    log('state loaded:', state.profiles.length, 'profiles, dualMode:', state.dualMode);
+    log('settings loaded:', JSON.stringify(settings));
+    if (cliDual) log('cli: --dual');
+    if (cliProfileName) log('cli: --profile=' + cliProfileName);
+    if (cliQuickChat) log('cli: --quick-chat');
+    if (cliCheckUpdate) log('cli: --check-update');
+    if (cliTestNotification) log('cli: --test-notification');
+    buildMenu();
+    createTray();
+    refreshMenus();
+
+    applyLoginItem();
+    log('notifications supported:', Notification.isSupported());
+
+    const qsOk = globalShortcut.register('CommandOrControl+Alt+M', () => {
+      log('global shortcut Ctrl+Alt+M pressed');
+      toggleQuickChat();
+    });
+    log('global shortcut Ctrl+Alt+M registered:', qsOk);
+
+    if (cliDual) {
+      setDualMode(true);
+    } else if (cliProfileName) {
+      const p = getProfile(cliProfileName);
+      if (p) {
+        openProfileWindow(p);
+      } else {
+        log('cli profile not found:', cliProfileName, '- opening default');
+        createWindow(getProfile('default'));
+      }
+    } else if (state.dualMode) {
+      log('restoring dual mode from saved state');
+      setDualMode(true);
+    } else {
+      createWindow(getProfile('default'));
+    }
+
+    if (cliQuickChat) showQuickChat();
+    if (cliTestNotification) showTestNotification();
+    if (cliCheckUpdate) {
+      checkForUpdate(false).then((r) => log('cli --check-update result:', JSON.stringify(r)));
+    } else if (settings.checkUpdateOnStartup) {
+      checkForUpdate(false).then((r) => log('startup update check result:', JSON.stringify(r)));
+    }
+  });
+
+  app.on('activate', () => {
+    if (windows.size === 0) {
+      if (state.dualMode) setDualMode(true);
+      else createWindow(getProfile('default')).show();
+    }
+  });
+
+  app.on('will-quit', () => {
+    globalShortcut.unregisterAll();
+  });
+
+  app.on('before-quit', () => {
+    quitting = true;
+    for (const win of windows.values()) saveWindowBounds(win);
+  });
+}

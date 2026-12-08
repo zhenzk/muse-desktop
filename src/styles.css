@@ -1,0 +1,131 @@
+/* Muse Desktop (Unofficial) — welcome page styles.
+   Clean, light, airy look in the spirit of the Muse iOS app / muse.ai
+   site. All copy, colors and shapes here are original; no Meta/Muse
+   brand assets are used. */
+
+:root {
+  --bg: #f7f7f5;
+  --card: #ffffff;
+  --text: #1c1c1e;
+  --muted: #6b7280;
+  --accent: #0f766e;
+  --accent-hover: #0d5c56;
+  --accent-soft: #e6f4f1;
+  --border: #e5e7eb;
+  --radius: 16px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.welcome {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 56px 24px 40px;
+  text-align: center;
+}
+
+.welcome-icon {
+  width: 72px;
+  height: 72px;
+  border-radius: 18px;
+  box-shadow: 0 6px 20px rgba(15, 118, 110, 0.25);
+}
+
+.welcome h1 {
+  margin: 20px 0 4px;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.lead {
+  margin: 20px auto 28px;
+  max-width: 480px;
+  color: #3f3f46;
+  font-size: 16px;
+  line-height: 1.7;
+}
+
+.primary-btn {
+  border: 0;
+  border-radius: 999px;
+  padding: 13px 34px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(15, 118, 110, 0.3);
+}
+
+.primary-btn:hover { background: var(--accent-hover); }
+.primary-btn:active { transform: translateY(1px); }
+
+.hint {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.features {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 40px;
+  text-align: left;
+}
+
+.feature {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+}
+
+.feature h2 {
+  margin: 10px 0 4px;
+  font-size: 15px;
+}
+
+.feature p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+}
+
+.dot-a { background: #0f766e; }
+.dot-b { background: #14b8a6; }
+.dot-c { background: #f59e0b; }
+.dot-d { background: #64748b; }
+
+.welcome footer {
+  margin-top: 36px;
+  color: #9ca3af;
+  font-size: 12px;
+  line-height: 1.6;
+}
