@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Muse Desktop (Unofficial) — v0.3.0
+ * Muse Desktop (Unofficial) — v0.3.1
  * An open-source Electron shell that loads https://muse.ai in a desktop
  * window. It does NOT reimplement Muse, and it is not made by, endorsed
  * by, or affiliated with Meta.
@@ -19,7 +19,7 @@ const path = require('path');
 const fs = require('fs');
 
 const APP_ID = 'unofficial.muse.desktop';
-const APP_VERSION = '0.3.0';
+const APP_VERSION = '0.3.1';
 const MUSE_URL = 'https://muse.ai';
 const WELCOME_FILE = path.join(__dirname, 'welcome.html');
 const ICON_PNG = path.join(__dirname, '..', 'assets', 'icon.png');
@@ -182,6 +182,26 @@ function isMuseUrl(url) {
 
 function isWelcomeUrl(url) {
   return url.startsWith('file://');
+}
+
+// Meta sign-in leaves muse.ai for its auth domains. The post-2FA step
+// is a client-side navigation to auth.meta.com/hatch/session/bootstrap/;
+// if the guard below threw it to the system browser it would 404 there
+// (the bootstrap endpoint is not a standalone page) and the app would
+// stay stuck on "正在确认…". Auth pages therefore stay inside the app.
+const AUTH_HOSTS = ['auth.meta.com', 'accountscenter.meta.com', 'meta.com', 'facebook.com'];
+
+function isAuthUrl(url) {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && AUTH_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith('.' + h));
+  } catch {
+    return false;
+  }
+}
+
+function isInAppUrl(url) {
+  return isMuseUrl(url) || isAuthUrl(url) || isWelcomeUrl(url);
 }
 
 function openExternal(url) {
@@ -461,10 +481,10 @@ function createWindow(profile, opts = {}) {
     log('did-finish-load:', win.webContents.getURL());
   });
 
-  // Links that would open a new window: keep muse.ai inside the app,
-  // send everything else to the system browser.
+  // Links that would open a new window: keep muse.ai and Meta's auth
+  // pages inside the app, send everything else to the system browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isMuseUrl(url)) {
+    if (isMuseUrl(url) || isAuthUrl(url)) {
       win.loadURL(url);
       return { action: 'deny' };
     }
@@ -473,10 +493,15 @@ function createWindow(profile, opts = {}) {
   });
 
   // In-page navigation to anywhere other than muse.ai / the welcome
-  // page leaves the app instead.
+  // page / Meta's auth pages leaves the app instead.
   win.webContents.on('will-navigate', (event, url) => {
     if (isMuseUrl(url) || isWelcomeUrl(url)) return;
+    if (isAuthUrl(url)) {
+      log('navigation allowed (auth):', url);
+      return;
+    }
     event.preventDefault();
+    log('navigation blocked (external):', url);
     openExternal(url);
   });
 
@@ -585,7 +610,7 @@ function createQuickChatWindow() {
   });
 
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isMuseUrl(url)) {
+    if (isMuseUrl(url) || isAuthUrl(url)) {
       win.loadURL(url);
       return { action: 'deny' };
     }
@@ -593,12 +618,17 @@ function createQuickChatWindow() {
     return { action: 'deny' };
   });
 
-  // Only muse.ai may load here. Dropped files must not navigate the
-  // window away: file:// (and anything else non-muse) is blocked, while
-  // a drop straight into the muse.ai composer is handled by the page
-  // itself and never reaches this handler.
+  // Only muse.ai and Meta's auth pages may load here. Dropped files
+  // must not navigate the window away: file:// (and anything else
+  // non-muse) is blocked, while a drop straight into the muse.ai
+  // composer is handled by the page itself and never reaches this
+  // handler.
   win.webContents.on('will-navigate', (event, url) => {
     if (isMuseUrl(url)) return;
+    if (isAuthUrl(url)) {
+      log('quick chat navigation allowed (auth):', url);
+      return;
+    }
     event.preventDefault();
     if (url.startsWith('http://') || url.startsWith('https://')) openExternal(url);
     else log('quick chat navigation blocked:', url);
@@ -886,6 +916,11 @@ for (const a of argv) {
   const m = a.match(/^--profile=(.+)$/);
   if (m) cliProfileName = m[1];
 }
+let cliOpenUrl = null;
+for (const a of argv) {
+  const m = a.match(/^--open-url=(.+)$/);
+  if (m) cliOpenUrl = m[1];
+}
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -914,6 +949,7 @@ if (!gotLock) {
     if (cliQuickChat) log('cli: --quick-chat');
     if (cliCheckUpdate) log('cli: --check-update');
     if (cliTestNotification) log('cli: --test-notification');
+    if (cliOpenUrl) log('cli: --open-url=' + cliOpenUrl);
     buildMenu();
     createTray();
     refreshMenus();
@@ -942,6 +978,25 @@ if (!gotLock) {
       setDualMode(true);
     } else {
       createWindow(getProfile('default'));
+    }
+
+    // Dev flag: load a given URL in the default main window. The
+    // navigation is done from the page (location.href) rather than
+    // win.loadURL() so the will-navigate guard is exercised exactly
+    // like a real client-side navigation (e.g. the post-2FA step to
+    // auth.meta.com/hatch/session/bootstrap/); a bare loadURL() from
+    // the main process does not emit will-navigate in this Electron
+    // version and would bypass the guard under test.
+    if (cliOpenUrl) {
+      const w = windows.get('default') || createWindow(getProfile('default'));
+      if (w && !w.isDestroyed()) {
+        log('cli --open-url navigating in default window:', cliOpenUrl);
+        const go = () => {
+          w.webContents.executeJavaScript(`location.href = ${JSON.stringify(cliOpenUrl)};`).catch((err) => log('cli --open-url navigation failed:', err.message));
+        };
+        if (w.webContents.isLoading()) w.webContents.once('did-finish-load', go);
+        else go();
+      }
     }
 
     if (cliQuickChat) showQuickChat();

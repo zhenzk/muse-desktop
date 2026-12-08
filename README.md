@@ -12,6 +12,13 @@
 双窗口并排、多账号窗口、每窗口独立缩放、快速聊天小窗和快捷键。
 登录用你自己的 Muse 账号，在 muse.ai 页面内完成。
 
+## 登录说明
+
+登录在应用内完成：用你的 Meta 账号登录 muse.ai，含双重验证（2FA）
+也是在应用里走完。登录会短暂经过 Meta 的登录页（auth.meta.com
+等），这些页面留在应用内，不会跳到系统浏览器。如果登录中途卡住，
+退出应用重开再登一次即可（一次没登成的会话不会带到下次）。
+
 ## 功能
 
 - 主窗口（最小 960×640），首次打开显示本地欢迎页，点按钮进入
@@ -58,11 +65,15 @@ npm start -- --profile=账号 3     # 只打开指定账号的窗口
 npm start -- --quick-chat        # 启动时同时打开快速聊天小窗
 npm start -- --check-update      # 启动时跑一次更新检查并记日志
 npm start -- --test-notification # 启动时发一条测试通知
+npm start -- --open-url=https://example.com  # 开发调试：在默认主窗口打开指定网址
 ```
 
 `--profile` 按账号 id 或显示名匹配（`default` / `work` / `账号 3`），
 找不到就打开默认窗口。双窗口模式下两个窗口会放小最小尺寸
-（480×600），以便在较窄的屏幕上也能左右并排。
+（480×600），以便在较窄的屏幕上也能左右并排。`--open-url` 从页面
+内跳转（`location.href`），会走 will-navigate 守卫，和登录后 2FA
+页面的客户端跳转同一条路径；主进程直接调 loadURL 不会触发该守卫，
+测不到它。
 
 ## 安装
 
@@ -83,8 +94,8 @@ npm run dist:win
 
 构建产物在 `dist/`：
 
-- `Muse Desktop (Unofficial)-0.3.0-setup-x64.exe`：NSIS 安装包
-- `Muse Desktop (Unofficial)-0.3.0-portable-x64.exe`：便携版
+- `Muse Desktop (Unofficial)-0.3.1-setup-x64.exe`：NSIS 安装包
+- `Muse Desktop (Unofficial)-0.3.1-portable-x64.exe`：便携版
 
 只想看解包后的目录（不做安装包）：
 
