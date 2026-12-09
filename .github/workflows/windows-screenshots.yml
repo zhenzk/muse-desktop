@@ -61,12 +61,21 @@ jobs:
           Write-Host "Installing $($exe.FullName)"
           $proc = Start-Process -FilePath $exe.FullName -ArgumentList '/S' -Wait -PassThru
           if ($proc.ExitCode -ne 0) { throw "installer exited with code $($proc.ExitCode)" }
-          $candidates = @(
-            "$env:LOCALAPPDATA\Programs\Muse Desktop (Unofficial)\Muse Desktop (Unofficial).exe",
-            "$env:ProgramFiles\Muse Desktop (Unofficial)\Muse Desktop (Unofficial).exe"
-          )
-          $installed = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-          if (-not $installed) { throw "installed exe not found; checked: $($candidates -join ', ')" }
+          # The NSIS install directory is not assumed: search the usual
+          # roots for the installed exe (per-user LOCALAPPDATA first,
+          # then per-machine Program Files).
+          $roots = @("$env:LOCALAPPDATA\Programs", $env:ProgramFiles, ${env:ProgramFiles(x86)})
+          $installed = $null
+          foreach ($root in $roots) {
+            if (-not (Test-Path $root)) { continue }
+            $found = Get-ChildItem -Path $root -Recurse -Depth 3 -Filter 'Muse Desktop (Unofficial).exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($found) { $installed = $found.FullName; break }
+          }
+          if (-not $installed) {
+            Write-Host "Install roots searched: $($roots -join ', ')"
+            Get-ChildItem "$env:LOCALAPPDATA\Programs" -ErrorAction SilentlyContinue | Format-Table Name
+            throw "installed exe not found under the searched roots"
+          }
           Write-Host "Installed at $installed"
           "MUSE_DESKTOP_EXE=$installed" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
