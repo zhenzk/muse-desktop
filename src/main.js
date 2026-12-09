@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Muse Desktop (Unofficial) — v0.4.0
+ * Muse Desktop (Unofficial) — v0.5.0
  * An open-source Electron shell that loads https://muse.ai in a desktop
  * window. It does NOT reimplement Muse, and it is not made by, endorsed
  * by, or affiliated with Meta.
@@ -20,7 +20,7 @@ const path = require('path');
 const fs = require('fs');
 
 const APP_ID = 'unofficial.muse.desktop';
-const APP_VERSION = '0.4.0';
+const APP_VERSION = '0.5.0';
 const MUSE_URL = 'https://muse.ai';
 const WELCOME_FILE = path.join(__dirname, 'welcome.html');
 const ICON_PNG = path.join(__dirname, '..', 'assets', 'icon.png');
@@ -234,6 +234,69 @@ function flushSessionStorage(win, reason) {
   } catch (err) {
     log('flush storage failed (' + reason + '):', err.message);
   }
+}
+
+// ---------------------------------------------------------------- voice & files (v0.5.0, package C)
+const configuredSessions = new Set();
+
+// Voice input needs microphone permission and downloads need a save
+// dialog; both are per-session in Electron, so configure each profile
+// partition once (the quick chat window shares the default session and
+// is skipped by the Set below). Without a permission handler Electron
+// denies media requests, so muse.ai voice input would never start.
+function configureSession(ses, label) {
+  if (!ses || configuredSessions.has(ses)) return;
+  configuredSessions.add(ses);
+
+  // navigator.permissions.query() consults this; only muse.ai / Meta
+  // auth pages may query media permission.
+  if (typeof ses.setPermissionCheckHandler === 'function') {
+    ses.setPermissionCheckHandler((_webContents, permission, requestingOrigin) => {
+      if (permission !== 'media') return false;
+      return isMuseUrl(requestingOrigin) || isAuthUrl(requestingOrigin);
+    });
+  }
+
+  // getUserMedia() consults this; same origin rule. Chromium asks for
+  // 'media' as one permission, so on muse.ai pages this also covers
+  // camera access — voice input only needs the microphone, but the
+  // two cannot be split at this layer.
+  if (typeof ses.setPermissionRequestHandler === 'function') {
+    ses.setPermissionRequestHandler((webContents, permission, callback, details) => {
+      const url = (details && details.requestingUrl) || (webContents && webContents.getURL()) || '';
+      const allowed = permission === 'media' && (isMuseUrl(url) || isAuthUrl(url));
+      log('permission request:', permission, url, '->', allowed ? 'allowed' : 'denied');
+      callback(allowed);
+    });
+  }
+
+  // Downloads: ask where to save instead of silently dropping files
+  // into the default download folder. Pause first so nothing is
+  // written before the user picks a location (or cancels).
+  ses.on('will-download', (event, item, webContents) => {
+    const filename = item.getFilename() || 'download';
+    const win = (webContents && BrowserWindow.fromWebContents(webContents)) || mainWin;
+    item.pause();
+    log('download started:', filename);
+    const opts = { defaultPath: filename };
+    const picked = win ? dialog.showSaveDialog(win, opts) : dialog.showSaveDialog(opts);
+    picked.then(({ canceled, filePath }) => {
+      if (canceled || !filePath) {
+        item.cancel();
+        log('download cancelled by user:', filename);
+        return;
+      }
+      item.setSavePath(filePath);
+      item.resume();
+      log('download saving to:', filePath);
+    }).catch((err) => {
+      item.cancel();
+      log('download save dialog failed:', err.message);
+    });
+    item.once('done', (_e, state) => log('download done:', filename, state));
+  });
+
+  log('session configured (voice + downloads):', label);
 }
 
 // A muse.ai page actually loading means the user got past the auth
@@ -518,6 +581,7 @@ function createWindow(profile, opts = {}) {
   win.profile = profile;
   windows.set(profile.id, win);
   if (profile.id === 'default' && !mainWin) mainWin = win;
+  configureSession(win.webContents.session, profile.id);
 
   const zoom = typeof profile.zoom === 'number' ? profile.zoom : 1;
   win.webContents.setZoomFactor(zoom);
@@ -670,6 +734,7 @@ function createQuickChatWindow() {
     },
   });
   quickWin = win;
+  configureSession(win.webContents.session, 'default (quick chat)');
 
   win.loadURL(MUSE_URL);
   log('quick chat window created, partition: default (shared with default profile), url:', MUSE_URL);

@@ -59,6 +59,14 @@ English version: [README_EN.md](README_EN.md).
 - 设置（托盘菜单和应用菜单的“设置”里都能改，存在 `settings.json`）：
   开机启动、关闭窗口时收到托盘（默认开；关掉后关掉最后一个窗口
   即退出应用）、启动时检查更新（默认关，不主动联网）
+- 语音输入：muse.ai 页面里的语音输入可用。麦克风权限只放给
+  muse.ai 和 Meta 登录页，其他来源一律拒绝；点页面里的麦克风
+  图标就能说话。注意：麦克风真录音只能在有麦克风的 Windows 真机
+  上验证，本机没有麦克风、验不了。
+- 文件与下载：把文件直接拖进 muse.ai 对话框就能发给对话（由页面
+  自己处理）；拖到窗口别处不会把页面带跑（file:// 导航仍被挡下）。
+  在 muse.ai 里下载文件时会弹保存对话框让你选位置，取消就是取消
+  下载，不再默默进默认下载文件夹
 - 原生通知：更新检查发现新版本、托盘菜单“发送测试通知”时会弹
   Windows 原生通知。Muse 的回复提醒由 muse.ai 网页自己提供，
   壳子看不到页面里的回复，不会替它发通知
@@ -113,8 +121,8 @@ npm run dist:win
 
 构建产物在 `dist/`：
 
-- `Muse Desktop (Unofficial)-0.4.0-setup-x64.exe`：NSIS 安装包
-- `Muse Desktop (Unofficial)-0.4.0-portable-x64.exe`：便携版
+- `Muse Desktop (Unofficial)-0.5.0-setup-x64.exe`：NSIS 安装包
+- `Muse Desktop (Unofficial)-0.5.0-portable-x64.exe`：便携版
 
 只想看解包后的目录（不做安装包）：
 

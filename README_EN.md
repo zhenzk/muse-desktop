@@ -80,6 +80,17 @@ you for your password, and it never sees or stores your password.
   tray when closing a window (on by default; with it off, closing
   the last window quits the app), check for updates at startup
   (off by default, so it does not go online on its own).
+- Voice input: voice input on the muse.ai page works. Microphone
+  permission is granted only to muse.ai and Meta's sign-in pages and
+  denied everywhere else; click the microphone icon on the page to
+  talk. Note: real microphone recording can only be verified on a
+  real Windows machine with a microphone — this machine has none.
+- Files and downloads: drag a file straight into the muse.ai composer
+  to send it to the conversation (handled by the page itself); dropping
+  a file elsewhere in the window does not navigate the page away
+  (file:// navigation stays blocked). Downloading a file from muse.ai
+  opens a save dialog so you pick the location; cancelling cancels the
+  download instead of silently saving to the default download folder.
 - Native notifications: when the update check finds a new version,
   and when you pick "Send test notification" in the tray menu, a
   Windows native notification appears. Muse reply notifications
@@ -147,8 +158,8 @@ npm run dist:win
 
 Build output is in `dist/`:
 
-- `Muse Desktop (Unofficial)-0.4.0-setup-x64.exe`: NSIS installer
-- `Muse Desktop (Unofficial)-0.4.0-portable-x64.exe`: portable build
+- `Muse Desktop (Unofficial)-0.5.0-setup-x64.exe`: NSIS installer
+- `Muse Desktop (Unofficial)-0.5.0-portable-x64.exe`: portable build
 
 To see only the unpacked directory (no installer):
 
