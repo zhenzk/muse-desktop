@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Muse Desktop (Unofficial) — v0.6.0
+ * Muse Desktop (Unofficial) — v0.7.0
  * An open-source Electron shell that loads https://muse.ai in a desktop
  * window. It does NOT reimplement Muse, and it is not made by, endorsed
  * by, or affiliated with Meta.
@@ -18,6 +18,7 @@
 const { app, BrowserWindow, Tray, Menu, nativeImage, shell, ipcMain, dialog, screen, globalShortcut, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { DEFAULT_THEME_ID, isThemeId, resolveTheme, themeList } = require('./themes');
 
 // electron-updater is optional at runtime: if it fails to load, the
 // update check falls back to the GitHub API path (open release page,
@@ -30,7 +31,7 @@ try {
 }
 
 const APP_ID = 'unofficial.muse.desktop';
-const APP_VERSION = '0.6.0';
+const APP_VERSION = '0.7.0';
 const MUSE_URL = 'https://muse.ai';
 const WELCOME_FILE = path.join(__dirname, 'welcome.html');
 const ICON_PNG = path.join(__dirname, '..', 'assets', 'icon.png');
@@ -68,13 +69,15 @@ process.on('unhandledRejection', (reason) => log('unhandledRejection:', (reason 
 // ---------------------------------------------------------------- settings
 
 function defaultSettings() {
-  return { openAtLogin: false, closeToTray: true, checkUpdateOnStartup: false };
+  return { openAtLogin: false, closeToTray: true, checkUpdateOnStartup: false, theme: DEFAULT_THEME_ID };
 }
 
 function loadSettings() {
   try {
     const raw = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
-    return { ...defaultSettings(), ...(raw || {}) };
+    const merged = { ...defaultSettings(), ...(raw || {}) };
+    if (!isThemeId(merged.theme)) merged.theme = DEFAULT_THEME_ID;
+    return merged;
   } catch {
     return defaultSettings();
   }
@@ -89,6 +92,63 @@ function saveSettings() {
   } catch (err) {
     log('save settings failed:', err.message);
   }
+}
+
+// ---------------------------------------------------------------- themes (v0.7.0)
+//
+// Themes restyle only this shell's own UI: the welcome page (via the
+// preload bridge) and the window background color set at creation.
+// The muse.ai page itself is never touched — its look is Meta's.
+// The choice lives in settings.json and survives restarts.
+function currentTheme() {
+  return resolveTheme(settings.theme);
+}
+
+function themePayload() {
+  const t = currentTheme();
+  return {
+    id: t.id,
+    label: t.label,
+    vars: t.vars,
+    list: themeList().map((x) => ({ id: x.id, label: x.label, accent: x.vars['--accent'] })),
+  };
+}
+
+function applyThemeToWindows() {
+  const bg = currentTheme().windowBg;
+  for (const win of windows.values()) {
+    try {
+      if (win && !win.isDestroyed()) win.setBackgroundColor(bg);
+    } catch (err) {
+      log('set window background failed:', err.message);
+    }
+  }
+  try {
+    if (quickWin && !quickWin.isDestroyed()) quickWin.setBackgroundColor(bg);
+  } catch (err) {
+    log('set quick chat background failed:', err.message);
+  }
+}
+
+function setTheme(id) {
+  if (!isThemeId(id)) {
+    log('setTheme: unknown theme id:', id);
+    return currentTheme();
+  }
+  settings.theme = id;
+  saveSettings();
+  applyThemeToWindows();
+  const payload = themePayload();
+  for (const win of windows.values()) {
+    try {
+      if (win && !win.isDestroyed()) win.webContents.send('theme-changed', payload);
+    } catch {
+      // Window gone mid-broadcast; ignore.
+    }
+  }
+  log('theme set to:', id);
+  refreshMenus();
+  return payload;
 }
 
 // On Windows this registers the app for login; on Linux/macOS the call
@@ -740,7 +800,7 @@ function createWindow(profile, opts = {}) {
     minHeight: min.height,
     show: false,
     autoHideMenuBar: true,
-    backgroundColor: '#F7F7F5',
+    backgroundColor: currentTheme().windowBg,
     title: `Muse Desktop (Unofficial) — ${profile.label}`,
     icon: fs.existsSync(ICON_PNG) ? nativeImage.createFromPath(ICON_PNG) : undefined,
     webPreferences: {
@@ -896,7 +956,7 @@ function createQuickChatWindow() {
     maximizable: false,
     fullscreenable: false,
     autoHideMenuBar: true,
-    backgroundColor: '#F7F7F5',
+    backgroundColor: currentTheme().windowBg,
     title: 'Muse — 快速聊天',
     icon: fs.existsSync(ICON_PNG) ? nativeImage.createFromPath(ICON_PNG) : undefined,
     webPreferences: {
@@ -1164,6 +1224,13 @@ function buildMenu() {
         { type: 'separator' },
         { label: '双窗口切换', accelerator: 'CmdOrCtrl+Shift+D', click: () => toggleDualMode() },
         { type: 'separator' },
+        ...themeList().map((t) => ({
+          label: `主题：${t.label}`,
+          type: 'radio',
+          checked: settings.theme === t.id,
+          click: () => setTheme(t.id),
+        })),
+        { type: 'separator' },
         { label: '开发者工具', accelerator: 'CmdOrCtrl+Shift+I', click: () => getActiveWindow()?.webContents.toggleDevTools() },
         { label: '全屏切换', accelerator: 'F11', click: () => { const w = getActiveWindow(); if (w) w.setFullScreen(!w.isFullScreen()); } },
       ],
@@ -1199,6 +1266,15 @@ function buildTrayMenu() {
     { label: '缩小', click: () => zoomStep(getActiveWindow(), -0.1) },
     { label: '重置缩放', click: () => setZoom(getActiveWindow(), 1) },
     { label: '打开开发者工具', click: () => getActiveWindow()?.webContents.toggleDevTools() },
+    {
+      label: '主题',
+      submenu: themeList().map((t) => ({
+        label: t.label,
+        type: 'radio',
+        checked: settings.theme === t.id,
+        click: () => setTheme(t.id),
+      })),
+    },
     { type: 'separator' },
     ...settingsMenuItems(),
     { type: 'separator' },
@@ -1262,6 +1338,11 @@ for (const a of argv) {
   const m = a.match(/^--open-url=(.+)$/);
   if (m) cliOpenUrl = m[1];
 }
+let cliScreenshot = null;
+for (const a of argv) {
+  const m = a.match(/^--screenshot=(.+)$/);
+  if (m) cliScreenshot = m[1];
+}
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -1281,6 +1362,9 @@ if (!gotLock) {
     }
   });
 
+  ipcMain.handle('get-theme', () => themePayload());
+  ipcMain.handle('set-theme', (_event, id) => setTheme(id));
+
   app.whenReady().then(() => {
     log('app ready, electron', process.versions.electron, 'node', process.versions.node);
     log('state loaded:', state.profiles.length, 'profiles, dualMode:', state.dualMode);
@@ -1291,6 +1375,7 @@ if (!gotLock) {
     if (cliCheckUpdate) log('cli: --check-update');
     if (cliTestNotification) log('cli: --test-notification');
     if (cliOpenUrl) log('cli: --open-url=' + cliOpenUrl);
+    if (cliScreenshot) log('cli: --screenshot=' + cliScreenshot);
     buildMenu();
     createTray();
     refreshMenus();
@@ -1343,6 +1428,45 @@ if (!gotLock) {
 
     if (cliQuickChat) showQuickChat();
     if (cliTestNotification) showTestNotification();
+    // Dev flag: capture the default window (welcome page, fresh state)
+    // to a PNG and quit. Used to produce the real README screenshots;
+    // it exercises the same theme pipeline as a normal launch.
+    if (cliScreenshot) {
+      const target = windows.get('default') || mainWin;
+      const takeShot = () => {
+        setTimeout(() => {
+          if (!target || target.isDestroyed()) {
+            log('screenshot: window gone');
+            quitting = true;
+            app.quit();
+            return;
+          }
+          target.webContents.capturePage().then((image) => {
+            try {
+              fs.mkdirSync(path.dirname(cliScreenshot), { recursive: true });
+              fs.writeFileSync(cliScreenshot, image.toPNG());
+              log('screenshot saved:', cliScreenshot);
+            } catch (err) {
+              log('screenshot save failed:', err.message);
+            }
+            quitting = true;
+            app.quit();
+          }).catch((err) => {
+            log('screenshot failed:', err.message);
+            quitting = true;
+            app.quit();
+          });
+        }, 1000);
+      };
+      if (target && !target.isDestroyed()) {
+        if (target.isVisible()) takeShot();
+        else target.once('ready-to-show', takeShot);
+      } else {
+        log('screenshot: no default window');
+        quitting = true;
+        app.quit();
+      }
+    }
     if (cliCheckUpdate) {
       checkForUpdate(false).then((r) => log('cli --check-update result:', JSON.stringify(r)));
     } else if (settings.checkUpdateOnStartup) {

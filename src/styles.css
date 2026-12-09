@@ -7,6 +7,7 @@
   --bg: #f7f7f5;
   --card: #ffffff;
   --text: #1c1c1e;
+  --lead: #3f3f46;
   --muted: #6b7280;
   --accent: #0f766e;
   --accent-hover: #0d5c56;
@@ -57,7 +58,7 @@ body {
 .lead {
   margin: 20px auto 28px;
   max-width: 480px;
-  color: #3f3f46;
+  color: var(--lead);
   font-size: 16px;
   line-height: 1.7;
 }
@@ -125,7 +126,49 @@ body {
 
 .welcome footer {
   margin-top: 36px;
-  color: #9ca3af;
+  color: var(--muted);
   font-size: 12px;
   line-height: 1.6;
+}
+
+/* Theme switcher on the welcome page. The buttons are filled in by
+   welcome.html from the theme list the main process exposes; without
+   the bridge (e.g. the page opened in a plain browser) the whole
+   row stays hidden. */
+.theme-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 28px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.theme-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 12px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.theme-btn .swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  flex: none;
+}
+
+.theme-btn.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }

@@ -12,10 +12,11 @@ Chinese version: [README.md](README.md).
 
 ## What it is
 
-A Windows desktop client: open it and you get a large muse.ai window,
-with a system tray, dual side-by-side windows, multi-account windows,
-per-window zoom, a quick-chat popup, and keyboard shortcuts. You sign
-in with your own Muse account, inside the muse.ai page.
+A desktop client for Windows, macOS, and Linux: open it and you get
+a large muse.ai window, with a system tray, dual side-by-side windows,
+multi-account windows, per-window zoom, a quick-chat popup, keyboard
+shortcuts, and four switchable themes. You sign in with your own Muse
+account, inside the muse.ai page.
 
 ## Sign-in
 
@@ -96,6 +97,12 @@ you for your password, and it never sees or stores your password.
   Windows native notification appears. Muse reply notifications
   come from the muse.ai page itself; the shell cannot see replies
   inside the page and does not send notifications for them.
+- Themes: the welcome page and window background can switch themes
+  (Ink / Midnight / Sand / Mist) from the "Theme" buttons on the
+  welcome page, the app menu "View → Theme", or the tray menu
+  "Theme". The choice is stored in `settings.json` and survives
+  restarts. Themes only restyle this shell's own UI; they never touch
+  the muse.ai page.
 - Update check / one-click update: "Check for updates" in the tray
   menu or the Help menu first checks GitHub Releases through
   electron-updater. If a newer version is found, it asks whether to
@@ -131,6 +138,7 @@ npm start -- --quick-chat        # also open the quick-chat popup at startup
 npm start -- --check-update      # run one update check at startup and log it
 npm start -- --test-notification # send a test notification at startup
 npm start -- --open-url=https://example.com  # dev/debug: open a URL in the default main window
+npm start -- --screenshot=docs/screenshots/welcome-ink.png  # dev/debug: capture the default window (welcome page) to a PNG, then quit
 ```
 
 `--profile` matches an account by id or display name (`default` /
@@ -145,27 +153,66 @@ not test it.
 
 ## Install
 
-- Download the Windows installer (NSIS) or portable build from this
-  repository's [Releases](https://github.com/zhenzk/muse-desktop/releases)
-  page, then install / unzip and run it.
+| Platform | Download |
+| --- | --- |
+| Windows 10/11 x64 | [Installer MuseDesktop-0.7.0-setup-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-setup-x64.exe) · [Portable MuseDesktop-0.7.0-portable-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-portable-x64.exe) |
+| macOS 13+ (Intel / Apple Silicon) | [MuseDesktop-0.7.0-mac-x64.dmg](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-mac-x64.dmg) · [MuseDesktop-0.7.0-mac-arm64.dmg](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-mac-arm64.dmg) · [zip (x64)](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-mac-x64.zip) · [zip (arm64)](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-mac-arm64.zip) |
+| Linux x64 | [MuseDesktop-0.7.0-linux-x86_64.AppImage](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-linux-x86_64.AppImage) · [MuseDesktop-0.7.0-linux-x64.tar.gz](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-linux-x64.tar.gz) |
+
+- The macOS builds are **unsigned** (this project has no Apple
+  Developer account): on first launch, right-click the app → Open,
+  then click "Open" again; afterwards it opens normally by
+  double-clicking. The source is open; everything is in this
+  repository.
+- On Linux, make the AppImage executable and run it directly
+  (`chmod +x MuseDesktop-0.7.0-linux-x86_64.AppImage`); some distros
+  need FUSE first (e.g. `sudo apt install libfuse2`). Or unpack the
+  tar.gz and run the executable inside.
 - Or build it yourself from source (below); no prebuilt binaries are
   committed to the repository.
 
-## Build from source (Windows)
+## Screenshots
 
-Requires Windows 10/11 x64 and Node.js 24 LTS.
+The welcome page (default "Ink" theme):
+
+![Welcome page (Ink theme)](docs/screenshots/welcome-ink.png)
+
+All four themes (switch from the "Theme" buttons on the welcome page,
+or from the menu):
+
+| Theme | Look |
+| --- | --- |
+| Ink (default) | ![Welcome page (Ink theme)](docs/screenshots/welcome-ink.png) |
+| Midnight | ![Welcome page (Midnight theme)](docs/screenshots/welcome-midnight.png) |
+| Sand | ![Welcome page (Sand theme)](docs/screenshots/welcome-sand.png) |
+| Mist | ![Welcome page (Mist theme)](docs/screenshots/welcome-mist.png) |
+
+These are real captures of this app's welcome page on Linux (taken
+with the `--screenshot` flag), not mockups. The conversation UI after
+entering muse.ai is provided by muse.ai itself; themes do not change
+it.
+
+## Build from source
+
+Requires Node.js 24 LTS.
 
 ```powershell
 git clone https://github.com/zhenzk/muse-desktop.git
 cd muse-desktop
 npm ci
-npm run dist:win
+npm run dist:win     # Windows: NSIS installer + portable
+npm run dist:mac     # macOS: dmg + zip (x64 and arm64; must run on macOS)
+npm run dist:linux   # Linux: AppImage + tar.gz (x64)
 ```
 
 Build output is in `dist/`:
 
-- `MuseDesktop-0.6.0-setup-x64.exe`: NSIS installer
-- `MuseDesktop-0.6.0-portable-x64.exe`: portable build
+- `MuseDesktop-0.7.0-setup-x64.exe`: Windows NSIS installer
+- `MuseDesktop-0.7.0-portable-x64.exe`: Windows portable build
+- `MuseDesktop-0.7.0-mac-x64.dmg` / `MuseDesktop-0.7.0-mac-arm64.dmg`: macOS disk images (unsigned)
+- `MuseDesktop-0.7.0-mac-x64.zip` / `MuseDesktop-0.7.0-mac-arm64.zip`: macOS archives
+- `MuseDesktop-0.7.0-linux-x86_64.AppImage`: Linux portable build
+- `MuseDesktop-0.7.0-linux-x64.tar.gz`: Linux archive
 
 To see only the unpacked directory (no installer):
 
@@ -176,8 +223,9 @@ npm run pack:win-dir
 > Note: building the NSIS installer with `npm run dist:win` on Linux
 > needs `wine` (electron-builder runs makensis under wine). Without
 > wine the NSIS step fails, but `pack:win-dir` (the unpacked
-> directory) is unaffected. Official installers are built by the
-> GitHub Actions workflow described below.
+> directory) is unaffected. The macOS dmg can only be produced on
+> macOS; running `npm run dist:mac` on Linux fails. Official builds
+> are made by the GitHub Actions workflow described below.
 
 Run in development (needs a display):
 
@@ -185,13 +233,16 @@ Run in development (needs a display):
 npm start
 ```
 
-## How the Windows installer is produced
+## How the installers are produced
 
-This repository commits no prebuilt binaries. Windows builds are done
-by GitHub Actions: `.github/workflows/build-windows.yml` runs
-`npm ci` + `npm run dist:win` on `windows-latest` and uploads the
-installer and portable build as artifacts. Tagging `v*` or manually
-triggering the workflow on the Actions page starts a build.
+This repository commits no prebuilt binaries. Builds are done by
+GitHub Actions: `.github/workflows/build-windows.yml` runs a
+three-platform matrix (windows-latest runs `npm run dist:win`,
+macos-latest runs `npm run dist:mac`, ubuntu-latest runs
+`npm run dist:linux`) and uploads each platform's artifacts plus the
+update metadata (`latest.yml` / `latest-mac.yml` /
+`latest-linux.yml`). Tagging `v*` or manually triggering the workflow
+on the Actions page starts a build.
 
 ## Privacy
 
@@ -203,7 +254,7 @@ triggering the workflow on the Actions page starts a build.
   id / display name / session partition, window position and size,
   per-account zoom, dual-window switch, signed-in flag) and
   `settings.json` (launch at login, hide to tray, check for updates
-  at startup). No account or chat content is stored.
+  at startup, theme). No account or chat content is stored.
 
 ## Tech
 

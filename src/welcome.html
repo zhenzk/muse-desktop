@@ -14,6 +14,10 @@
     <p class="lead">把 Muse 装进一个桌面窗口：随开随用，托盘常驻，支持多账号窗口、双窗口并排、每窗口独立缩放和快捷键。对话本身仍在 muse.ai 上进行。</p>
     <button id="open-muse" class="primary-btn" type="button">打开 muse.ai</button>
     <p class="hint" id="hint">使用你自己的 Muse 账号登录。</p>
+    <div class="theme-row" id="theme-row" hidden>
+      <span>主题</span>
+      <span id="theme-btns"></span>
+    </div>
     <section class="features">
       <div class="feature"><span class="dot dot-a"></span><h2>托盘常驻</h2><p>关闭窗口收到托盘，点图标随时回来。</p></div>
       <div class="feature"><span class="dot dot-b"></span><h2>多账号窗口</h2><p>默认、“工作”之外，还能继续新建账号 3、账号 4，各自独立登录、互不干扰。</p></div>
@@ -32,6 +36,46 @@
         document.getElementById('hint').textContent = '桌面桥接未就绪，请用浏览器打开 https://muse.ai。';
       }
     });
+
+    // Theme switcher: themes only restyle this shell page (welcome
+    // page, window background) — never the muse.ai page itself.
+    (function () {
+      var bridge = window.museDesktop;
+      if (!bridge || typeof bridge.getTheme !== 'function') return;
+      var row = document.getElementById('theme-row');
+      var holder = document.getElementById('theme-btns');
+      function applyTheme(theme) {
+        if (!theme || !theme.vars) return;
+        var root = document.documentElement;
+        Object.keys(theme.vars).forEach(function (k) { root.style.setProperty(k, theme.vars[k]); });
+        Array.prototype.forEach.call(holder.querySelectorAll('.theme-btn'), function (b) {
+          b.classList.toggle('active', b.dataset.themeId === theme.id);
+        });
+      }
+      bridge.getTheme().then(function (theme) {
+        if (!theme || !Array.isArray(theme.list)) return;
+        theme.list.forEach(function (t) {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'theme-btn';
+          btn.dataset.themeId = t.id;
+          var sw = document.createElement('span');
+          sw.className = 'swatch';
+          sw.style.background = t.accent;
+          btn.appendChild(sw);
+          btn.appendChild(document.createTextNode(t.label));
+          btn.addEventListener('click', function () {
+            bridge.setTheme(t.id).then(applyTheme).catch(function () {});
+          });
+          holder.appendChild(btn);
+        });
+        row.hidden = false;
+        applyTheme(theme);
+      }).catch(function () {});
+      if (typeof bridge.onThemeChange === 'function') {
+        bridge.onThemeChange(applyTheme);
+      }
+    })();
   </script>
 </body>
 </html>

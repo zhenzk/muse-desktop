@@ -7,6 +7,11 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('museDesktop', {
-  version: () => '0.6.0',
+  version: () => '0.7.0',
   goToMuse: () => ipcRenderer.invoke('go-to-muse'),
+  // Theme: the current theme plus the full list (id/label/accent) for
+  // the welcome page switcher. Themes only restyle this shell page.
+  getTheme: () => ipcRenderer.invoke('get-theme'),
+  setTheme: (id) => ipcRenderer.invoke('set-theme', id),
+  onThemeChange: (cb) => ipcRenderer.on('theme-changed', (_event, theme) => cb(theme)),
 });
