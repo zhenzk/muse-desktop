@@ -7,6 +7,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('museDesktop', {
-  version: () => '0.3.1',
+  version: () => '0.4.0',
   goToMuse: () => ipcRenderer.invoke('go-to-muse'),
 });

@@ -1,0 +1,205 @@
+# Muse Desktop (Unofficial)
+
+> **Disclaimer: an unofficial open-source project, not affiliated with,
+> endorsed by, or authorized by Meta.**
+> Muse is Meta's personal AI assistant. This project is only a desktop
+> shell that puts [muse.ai](https://muse.ai) in a local window. It does
+> not reimplement Muse and does not represent Meta. The repository
+> contains no Meta / Muse trademarks, icons, or brand assets; the app
+> icon is drawn from scratch.
+
+Chinese version: [README.md](README.md).
+
+## What it is
+
+A Windows desktop client: open it and you get a large muse.ai window,
+with a system tray, dual side-by-side windows, multi-account windows,
+per-window zoom, a quick-chat popup, and keyboard shortcuts. You sign
+in with your own Muse account, inside the muse.ai page.
+
+## Sign-in
+
+Sign-in happens inside the app: sign in to muse.ai with your Meta
+account, including two-factor authentication (2FA), which is also
+completed in-app. Sign-in briefly passes through Meta's login pages
+(auth.meta.com and similar); those pages stay inside the app and are
+not thrown out to the system browser. If sign-in gets stuck halfway,
+quit the app, reopen it, and sign in again (a failed sign-in session
+does not carry over to the next launch).
+
+## Staying signed in
+
+Sign in once and you do not have to sign in again and again:
+
+- Your signed-in state is kept per account in the app's session
+  partitions (cookies and similar). It is forced to disk on quit and
+  after every muse.ai page load, not left only in memory.
+- On the next launch, an account that is already signed in goes
+  straight into muse.ai, skipping the welcome page; an account that
+  has never signed in still starts on the welcome page.
+- To get back to the welcome page: app menu "Help → Show welcome
+  page", or "Show welcome page" in the tray menu.
+
+One honest limit: **this cannot promise you will never have to sign
+in again.** Meta may expire a session server-side (for example after
+a long period of inactivity, a password change, or an account security
+change). When that happens, muse.ai redirects to the login page again;
+sign in once and it is remembered again. The app itself never asks
+you for your password, and it never sees or stores your password.
+
+## Features
+
+- Main window (minimum 960×640). The first launch shows a local
+  welcome page; click the button to enter muse.ai. An account that
+  has already signed in goes straight into muse.ai on the next launch
+  instead of the welcome page (see "Staying signed in"). Each
+  window's position and size are remembered and restored on the next
+  launch.
+- Quick chat: `Ctrl+Alt+M` summons a 480×360 popup window (always on
+  top, shares the default account's signed-in state, opens muse.ai
+  directly) whenever you need it; press again or press `Esc` to hide
+  it. Closing the popup does not quit the app. "Quick chat" is also
+  in the tray menu.
+- Dual windows: the default and work windows side by side. Toggle
+  with "Open dual windows / Close dual windows" in the tray menu or
+  `Ctrl+Shift+D`. If you quit with dual windows on, the next launch
+  restores both windows automatically.
+- Multi-account: "Switch account" in the tray menu lists your
+  accounts; click one to open (or focus) its window. "Open a new
+  account window" creates account 3, account 4, and so on. Each
+  account uses its own session partition (`persist:profile-3` and
+  similar), so several accounts can be signed in at the same time;
+  the window title says which account it is.
+- Per-window zoom: `Ctrl+0` / `Ctrl++` / `Ctrl+-` changes only the
+  current window. Zoom is saved per account and survives restarts.
+- System tray: show/hide the window, quick chat, reload, zoom, open
+  developer tools, quit. Closing a window hides it to the tray.
+  Single instance (launching again focuses the existing window).
+- Settings (changeable from the tray menu and from "Settings" in the
+  app menu, stored in `settings.json`): launch at login, hide to
+  tray when closing a window (on by default; with it off, closing
+  the last window quits the app), check for updates at startup
+  (off by default, so it does not go online on its own).
+- Native notifications: when the update check finds a new version,
+  and when you pick "Send test notification" in the tray menu, a
+  Windows native notification appears. Muse reply notifications
+  come from the muse.ai page itself; the shell cannot see replies
+  inside the page and does not send notifications for them.
+- Update check: "Check for updates" in the tray menu or the Help
+  menu checks GitHub Releases for the latest version. If a newer
+  version is found, a notification appears and asks whether to open
+  the download page. **It never downloads an installer automatically**
+  (automatic updates would need electron-updater and a published
+  release, which this version does not do). If the `repository` field
+  in `package.json` is still the `<your-account>` placeholder, the
+  update check simply says "repository not configured" instead of
+  erroring; you can also point it at a published repository with the
+  environment variable `MUSE_DESKTOP_UPDATE_REPO=owner/repo` to test
+  this path.
+- External links: links that are not muse.ai open in the system
+  default browser, not inside the app.
+- Shortcuts: `Ctrl+R` reload, `Ctrl+0` / `Ctrl++` / `Ctrl+-` zoom,
+  `Ctrl+Shift+D` dual-window toggle, `Ctrl+Alt+M` quick chat,
+  `Ctrl+Shift+I` developer tools.
+- The menu bar is hidden by default on Windows (press `Alt` to show
+  it).
+
+## Command-line flags for development
+
+```powershell
+npm start -- --dual              # start directly in dual-window mode
+npm start -- --profile=work      # open only the "work" account window
+npm start -- --profile=account 3 # open only the named account window
+npm start -- --quick-chat        # also open the quick-chat popup at startup
+npm start -- --check-update      # run one update check at startup and log it
+npm start -- --test-notification # send a test notification at startup
+npm start -- --open-url=https://example.com  # dev/debug: open a URL in the default main window
+```
+
+`--profile` matches an account by id or display name (`default` /
+`work` / `account 3`); if it does not match, the default window
+opens. In dual-window mode the two windows use a smaller minimum
+size (480×600) so they can sit side by side on narrower screens.
+`--open-url` navigates from inside the page (`location.href`), so it
+goes through the will-navigate guard — the same path as the
+client-side navigation after 2FA to auth.meta.com; calling loadURL
+directly from the main process does not trigger that guard and would
+not test it.
+
+## Install
+
+- Download the Windows installer (NSIS) or portable build from this
+  repository's [Releases](https://github.com/zhenzk/muse-desktop/releases)
+  page, then install / unzip and run it.
+- Or build it yourself from source (below); no prebuilt binaries are
+  committed to the repository.
+
+## Build from source (Windows)
+
+Requires Windows 10/11 x64 and Node.js 24 LTS.
+
+```powershell
+git clone https://github.com/zhenzk/muse-desktop.git
+cd muse-desktop
+npm ci
+npm run dist:win
+```
+
+Build output is in `dist/`:
+
+- `Muse Desktop (Unofficial)-0.4.0-setup-x64.exe`: NSIS installer
+- `Muse Desktop (Unofficial)-0.4.0-portable-x64.exe`: portable build
+
+To see only the unpacked directory (no installer):
+
+```powershell
+npm run pack:win-dir
+```
+
+> Note: building the NSIS installer with `npm run dist:win` on Linux
+> needs `wine` (electron-builder runs makensis under wine). Without
+> wine the NSIS step fails, but `pack:win-dir` (the unpacked
+> directory) is unaffected. Official installers are built by the
+> GitHub Actions workflow described below.
+
+Run in development (needs a display):
+
+```powershell
+npm start
+```
+
+## How the Windows installer is produced
+
+This repository commits no prebuilt binaries. Windows builds are done
+by GitHub Actions: `.github/workflows/build-windows.yml` runs
+`npm ci` + `npm run dist:win` on `windows-latest` and uploads the
+installer and portable build as artifacts. Tagging `v*` or manually
+triggering the workflow on the Actions page starts a build.
+
+## Privacy
+
+- No telemetry, no statistics, no account collection.
+- Sign-in happens inside the muse.ai page; the app never touches
+  your account or password.
+- Chat content stays only in muse.ai sessions and the browser
+  partitions. Locally the app only stores `profiles.json` (account
+  id / display name / session partition, window position and size,
+  per-account zoom, dual-window switch, signed-in flag) and
+  `settings.json` (launch at login, hide to tray, check for updates
+  at startup). No account or chat content is stored.
+
+## Tech
+
+Electron + plain JavaScript, no TypeScript build step.
+`nodeIntegration` is off and `contextIsolation` is on; the preload
+only exposes the version and an "open muse.ai" interface.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
+
+## References
+
+Similar independent open-source projects (all desktop shells for
+muse.ai, no affiliation with this project): SeanShaffer88/MuseDesktop,
+xusofty-cyber/muse-ai-Desktop, Kongbai333/muse-desktop.

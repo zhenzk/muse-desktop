@@ -1,1 +1,9 @@
-{"description":"Unofficial open-source Electron desktop shell for Muse (muse.ai) on Windows. Not affiliated with Meta.","devDependencies":{"electron":"^45.6.1","electron-builder":"^26.18.0"},"author":"zhenzk","license":"MIT","main":"src/main.js","name":"muse-desktop","repository":"https://github.com/zhenzk/muse-desktop.git","scripts":{"dist:win":"electron-builder --win --x64 --publish never","pack:win-dir":"electron-builder --win --x64 --dir","start":"electron ."},"version":"0.3.1"}
+{
+  "description": "Unofficial open-source Electron desktop shell for Muse (muse.ai) on Windows. Not affiliated with Meta.",
+  "author": "zhenzk",
+  "license": "MIT",
+  "main": "src/main.js",
+  "name": "muse-desktop",
+  "repository": "https://github.com/zhenzk/muse-desktop.git",
+  "version": "0.4.0"
+}

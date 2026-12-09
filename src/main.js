@@ -1,17 +1,18 @@
 'use strict';
 
 /**
- * Muse Desktop (Unofficial) — v0.3.1
+ * Muse Desktop (Unofficial) — v0.4.0
  * An open-source Electron shell that loads https://muse.ai in a desktop
  * window. It does NOT reimplement Muse, and it is not made by, endorsed
  * by, or affiliated with Meta.
  *
  * Privacy: no telemetry. Sign-in happens on the muse.ai page itself;
  * the app never sees or stores your Muse credentials. Locally it only
- * stores profiles (id, label, session partition), window bounds,
- * per-profile zoom and the dual-mode flag in profiles.json, plus
- * settings (openAtLogin, closeToTray, checkUpdateOnStartup) in
- * settings.json under the app's userData directory.
+ * stores profiles (id, label, session partition, a signedIn flag),
+ * window bounds, per-profile zoom and the dual-mode flag in
+ * profiles.json, plus settings (openAtLogin, closeToTray,
+ * checkUpdateOnStartup) in settings.json under the app's userData
+ * directory.
  */
 
 const { app, BrowserWindow, Tray, Menu, nativeImage, shell, ipcMain, dialog, screen, globalShortcut, Notification } = require('electron');
@@ -19,7 +20,7 @@ const path = require('path');
 const fs = require('fs');
 
 const APP_ID = 'unofficial.muse.desktop';
-const APP_VERSION = '0.3.1';
+const APP_VERSION = '0.4.0';
 const MUSE_URL = 'https://muse.ai';
 const WELCOME_FILE = path.join(__dirname, 'welcome.html');
 const ICON_PNG = path.join(__dirname, '..', 'assets', 'icon.png');
@@ -104,7 +105,7 @@ function defaultState() {
   return {
     version: 2,
     dualMode: false,
-    profiles: BUILTIN_PROFILES.map((p) => ({ ...p, bounds: null, zoom: 1 })),
+    profiles: BUILTIN_PROFILES.map((p) => ({ ...p, bounds: null, zoom: 1, signedIn: false })),
   };
 }
 
@@ -118,10 +119,13 @@ function loadState() {
         partition: p.partition === undefined ? undefined : String(p.partition),
         bounds: p.bounds && typeof p.bounds.width === 'number' ? p.bounds : null,
         zoom: typeof p.zoom === 'number' ? p.zoom : 1,
+        // Backward compatible: profiles.json files written before
+        // v0.4.0 have no signedIn field, which reads as false.
+        signedIn: p.signedIn === true,
       }));
       // Built-in profiles must always exist.
       for (const b of BUILTIN_PROFILES) {
-        if (!profiles.some((p) => p.id === b.id)) profiles.unshift({ ...b, bounds: null, zoom: 1 });
+        if (!profiles.some((p) => p.id === b.id)) profiles.unshift({ ...b, bounds: null, zoom: 1, signedIn: false });
       }
       return { version: 2, dualMode: !!raw.dualMode, profiles };
     }
@@ -161,7 +165,7 @@ function createProfile() {
   let n = 3;
   const used = new Set(state.profiles.map((p) => p.id));
   while (used.has(`profile-${n}`)) n++;
-  const p = { id: `profile-${n}`, label: `账号 ${n}`, partition: `persist:profile-${n}`, bounds: null, zoom: 1 };
+  const p = { id: `profile-${n}`, label: `账号 ${n}`, partition: `persist:profile-${n}`, bounds: null, zoom: 1, signedIn: false };
   state.profiles.push(p);
   saveState();
   log('profile created:', p.id, p.label, 'partition', p.partition);
@@ -208,8 +212,59 @@ function openExternal(url) {
   shell.openExternal(url).catch((err) => log('openExternal failed:', err.message));
 }
 
+// Force the window's session (cookies, storage) to disk now instead
+// of relying on Chromium's own flush timing. This is what keeps a
+// signed-in session alive across restarts: without it, cookies may
+// still be only in memory when the app is killed.
+function flushSessionStorage(win, reason) {
+  try {
+    const ses = win && win.webContents && win.webContents.session;
+    if (!ses || typeof ses.flushStorageData !== 'function') return;
+    // In this Electron version flushStorageData() returns undefined
+    // (it flushes synchronously); newer versions return a promise.
+    // Handle both so a missing .then never throws.
+    const result = ses.flushStorageData();
+    if (result && typeof result.then === 'function') {
+      result
+        .then(() => log('session storage flushed (' + reason + ')'))
+        .catch((err) => log('flush storage failed (' + reason + '):', err.message));
+    } else {
+      log('session storage flushed (' + reason + ')');
+    }
+  } catch (err) {
+    log('flush storage failed (' + reason + '):', err.message);
+  }
+}
+
+// A muse.ai page actually loading means the user got past the auth
+// redirect into Muse. Remember it per profile so the next launch goes
+// straight into Muse instead of the welcome page. The flag is only a
+// shortcut: if Meta expired the session server-side, muse.ai redirects
+// to login again and the flag is set again on the next successful load.
+function markSignedIn(profile) {
+  if (!profile || profile.signedIn === true) return;
+  profile.signedIn = true;
+  saveState();
+  log('signed in remembered for profile:', profile.id);
+}
+
 function getActiveWindow() {
   return BrowserWindow.getFocusedWindow() || mainWin || [...windows.values()][0] || null;
+}
+
+// Signed-in users otherwise never see the welcome page again; this is
+// the way back to it (app menu > 帮助, and the tray menu).
+function showWelcomePage() {
+  const focused = BrowserWindow.getFocusedWindow();
+  let w = null;
+  if (focused && focused.profile && windows.get(focused.profile.id) === focused) w = focused;
+  else w = mainWin || [...windows.values()][0] || null;
+  if (w && !w.isDestroyed()) {
+    w.loadFile(WELCOME_FILE);
+    log('showing welcome page in profile:', w.profile.id);
+  } else {
+    createWindow(getProfile('default'));
+  }
 }
 
 function showAbout() {
@@ -468,7 +523,15 @@ function createWindow(profile, opts = {}) {
   win.webContents.setZoomFactor(zoom);
   log('zoom restored:', zoom, 'for profile', profile.id);
 
-  win.loadFile(WELCOME_FILE);
+  // Returning signed-in users go straight into Muse; everyone else
+  // starts on the local welcome page.
+  if (profile.signedIn) {
+    win.loadURL(MUSE_URL);
+    log('loading muse.ai directly (signed in), profile:', profile.id);
+  } else {
+    win.loadFile(WELCOME_FILE);
+    log('showing welcome page, profile:', profile.id);
+  }
   log('window created, profile:', profile.id, `(${profile.label})`, 'partition:', profile.partition || 'default', 'bounds:', JSON.stringify(win.getBounds()));
 
   // Show once the first frame is ready (avoids a white flash).
@@ -477,8 +540,32 @@ function createWindow(profile, opts = {}) {
     log('window shown, profile:', profile.id);
   });
 
+  // Chromium fires did-finish-load for its error page too (with the
+  // failed URL), so a failed muse.ai load must not count as signed
+  // in. Track main-frame failures per navigation: did-start-loading
+  // fires once per navigation (not again for the error page), so the
+  // flag set by did-fail-load is still set when the error page's
+  // did-finish-load fires. Verified with a throwaway probe:
+  // did-start-loading -> did-fail-load (-111) -> did-finish-load.
+  let mainFrameFailed = false;
+  win.webContents.on('did-start-loading', () => { mainFrameFailed = false; });
+  win.webContents.on('did-fail-load', (_event, code, desc, url, isMainFrame) => {
+    log('did-fail-load:', code, desc, url, 'mainFrame:', !!isMainFrame);
+    if (isMainFrame) mainFrameFailed = true;
+  });
+
   win.webContents.on('did-finish-load', () => {
-    log('did-finish-load:', win.webContents.getURL());
+    const url = win.webContents.getURL();
+    log('did-finish-load:', url);
+    // Only a muse.ai load that actually succeeded counts as signed
+    // in — auth pages and the welcome page do not set the flag, and
+    // neither does a failed load (Chromium's error page).
+    if (isMuseUrl(url) && !mainFrameFailed) {
+      flushSessionStorage(win, 'muse.ai loaded');
+      markSignedIn(win.profile);
+    } else if (isMuseUrl(url)) {
+      log('muse.ai load failed; not marking signed in');
+    }
   });
 
   // Links that would open a new window: keep muse.ai and Meta's auth
@@ -592,13 +679,26 @@ function createQuickChatWindow() {
     log('quick chat window shown');
   });
 
+  // Same error-page guard as the main windows: a failed muse.ai load
+  // must not mark the default profile signed in.
+  let qcMainFrameFailed = false;
+  win.webContents.on('did-start-loading', () => { qcMainFrameFailed = false; });
+
   win.webContents.on('did-finish-load', () => {
     // Title distinguishes a real page from Chromium's error page
     // (an error page still fires did-finish-load with the failed URL).
-    log('quick chat did-finish-load:', win.webContents.getURL(), 'title:', JSON.stringify(win.webContents.getTitle()));
+    const url = win.webContents.getURL();
+    log('quick chat did-finish-load:', url, 'title:', JSON.stringify(win.webContents.getTitle()));
+    if (isMuseUrl(url) && !qcMainFrameFailed) {
+      flushSessionStorage(win, 'muse.ai loaded (quick chat)');
+      markSignedIn(getProfile('default'));
+    } else if (isMuseUrl(url)) {
+      log('quick chat muse.ai load failed; not marking signed in');
+    }
   });
   win.webContents.on('did-fail-load', (_event, code, desc, url, isMainFrame) => {
     log('quick chat did-fail-load:', code, desc, url, 'mainFrame:', !!isMainFrame);
+    if (isMainFrame) qcMainFrameFailed = true;
   });
 
   // Esc hides the quick chat window.
@@ -837,6 +937,7 @@ function buildMenu() {
       label: '帮助',
       submenu: [
         { label: '检查更新', click: () => checkForUpdate(true) },
+        { label: '显示欢迎页', click: () => showWelcomePage() },
         { label: '关于', click: () => showAbout() },
       ],
     },
@@ -848,6 +949,7 @@ function buildTrayMenu() {
   return Menu.buildFromTemplate([
     { label: '快速聊天', accelerator: 'CmdOrCtrl+Alt+M', click: () => toggleQuickChat() },
     { label: '显示窗口', click: () => { const w = getActiveWindow(); if (w) { w.show(); w.focus(); } } },
+    { label: '显示欢迎页', click: () => showWelcomePage() },
     { label: '重新加载', click: () => getActiveWindow()?.reload() },
     { type: 'separator' },
     { label: state.dualMode ? '关闭双窗口' : '打开双窗口', click: () => toggleDualMode() },
@@ -1021,6 +1123,10 @@ if (!gotLock) {
 
   app.on('before-quit', () => {
     quitting = true;
-    for (const win of windows.values()) saveWindowBounds(win);
+    for (const win of windows.values()) {
+      saveWindowBounds(win);
+      flushSessionStorage(win, 'before quit');
+    }
+    if (quickWin && !quickWin.isDestroyed()) flushSessionStorage(quickWin, 'before quit');
   });
 }

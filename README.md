@@ -6,6 +6,8 @@
 > 也不代表 Meta。仓库中不含任何 Meta / Muse 的商标、图标或品牌素材，
 > 应用图标为原创绘制。
 
+English version: [README_EN.md](README_EN.md).
+
 ## 是什么
 
 一个 Windows 桌面客户端：打开即是一个放大的 muse.ai 窗口，带托盘、
@@ -19,10 +21,27 @@
 等），这些页面留在应用内，不会跳到系统浏览器。如果登录中途卡住，
 退出应用重开再登一次即可（一次没登成的会话不会带到下次）。
 
+## 登录保持（长登录）
+
+登一次之后不用反复登：
+
+- 登录状态按账号保存在应用的会话分区里（cookie 等），退出时和
+  每次打开 muse.ai 后都会强制写到磁盘，不只留在内存里。
+- 下次启动，已经登过的账号直接进入 muse.ai，不再经过欢迎页；
+  没登过的账号还是先显示欢迎页。
+- 想回到欢迎页：应用菜单“帮助 → 显示欢迎页”，或托盘菜单
+  “显示欢迎页”。
+
+老实说一个上限：**不能保证永远不用再登录。** Meta 可能在服务端
+让会话过期（比如长时间没用、改密码、账号安全变动），那时 muse.ai
+会重新跳到登录页，登一次就好，登完又会记住。应用本身从不向你要
+密码，也看不到、存不了你的密码。
+
 ## 功能
 
 - 主窗口（最小 960×640），首次打开显示本地欢迎页，点按钮进入
-  muse.ai；每个窗口的位置和大小都会记住，下次打开回到原处
+  muse.ai；登过的账号下次启动直接进入 muse.ai，不再经过欢迎页
+  （见“登录保持”）；每个窗口的位置和大小都会记住，下次打开回到原处
 - 快速聊天：`Ctrl+Alt+M` 随时唤出一个 480×360 的小窗（置顶显示，
   与默认账号共用登录状态，直接打开 muse.ai）；再按一次或按 `Esc`
   收起来，关掉小窗不会退出应用；托盘菜单也有“快速聊天”
@@ -46,10 +65,10 @@
 - 检查更新：托盘菜单或帮助菜单“检查更新”，到 GitHub Releases 查
   最新版；发现新版会弹通知并问你要不要打开下载页。**不自动下载
   安装包**（自动更新需要 electron-updater 和已发布的 Release，
-  本版不做）。仓库还没发布，`package.json` 的 repository 还是
-  `<你的账号>` 占位时，检查更新会直接告诉你“尚未配置仓库地址”，
-  不会报错；也可以用环境变量 `MUSE_DESKTOP_UPDATE_REPO=owner/repo`
-  指定一个已发布的仓库来测试这条链路
+  本版不做）。如果 `package.json` 的 repository 还是 `<你的账号>`
+  占位，检查更新会直接告诉你“尚未配置仓库地址”，不会报错；也
+  可以用环境变量 `MUSE_DESKTOP_UPDATE_REPO=owner/repo` 指定一
+  个已发布的仓库来测试这条链路
 - 外部链接：非 muse.ai 的链接用系统默认浏览器打开，不在应用内打开
 - 快捷键：`Ctrl+R` 刷新，`Ctrl+0` / `Ctrl++` / `Ctrl+-` 缩放，
   `Ctrl+Shift+D` 双窗口切换，`Ctrl+Alt+M` 快速聊天，
@@ -77,16 +96,16 @@ npm start -- --open-url=https://example.com  # 开发调试：在默认主窗口
 
 ## 安装
 
-- **等发布后**：从本仓库的 Releases 页下载 Windows 安装包
-  （NSIS）或便携版，解压/安装后运行。
-- **现在**：仓库里没有预编译的 exe，需要自己构建（见下）。
+- 从本仓库的 [Releases](https://github.com/zhenzk/muse-desktop/releases)
+  页下载 Windows 安装包（NSIS）或便携版，解压/安装后运行。
+- 也可以从源码自己构建（见下），仓库里不提交任何预编译产物。
 
 ## 从源码构建（Windows）
 
 需要 Windows 10/11 x64、Node.js 24 LTS。
 
 ```powershell
-git clone https://github.com/<你的账号>/muse-desktop.git
+git clone https://github.com/zhenzk/muse-desktop.git
 cd muse-desktop
 npm ci
 npm run dist:win
@@ -94,8 +113,8 @@ npm run dist:win
 
 构建产物在 `dist/`：
 
-- `Muse Desktop (Unofficial)-0.3.1-setup-x64.exe`：NSIS 安装包
-- `Muse Desktop (Unofficial)-0.3.1-portable-x64.exe`：便携版
+- `Muse Desktop (Unofficial)-0.4.0-setup-x64.exe`：NSIS 安装包
+- `Muse Desktop (Unofficial)-0.4.0-portable-x64.exe`：便携版
 
 只想看解包后的目录（不做安装包）：
 
@@ -127,8 +146,8 @@ Artifacts 上传。打 tag `v*` 或在 Actions 页手动触发即可。
 - 登录在 muse.ai 页面内完成，应用不接触你的账号和密码。
 - 聊天内容只保存在 muse.ai 的会话与浏览器分区里；本应用本地只存
   `profiles.json`（账号 id / 显示名 / 会话分区、窗口位置大小、
-  每账号缩放、双窗口开关）和 `settings.json`（开机启动、收到托盘、
-  启动时检查更新），不含账号与聊天内容。
+  每账号缩放、双窗口开关、是否已登录）和 `settings.json`（开机启动、
+  收到托盘、启动时检查更新），不含账号与聊天内容。
 
 ## 技术
 
