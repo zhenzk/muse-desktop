@@ -1,0 +1,96 @@
+# Windows real-machine screenshots — no login, no account, no 2FA.
+#
+# Runs on a windows-latest runner (a real interactive Windows
+# desktop, free for this public repo): downloads the release setup exe,
+# installs it silently, drives the installed app with Playwright's
+# Electron support and screenshots the welcome page in each of the
+# four themes, plus a best-effort quick-chat window shot.
+#
+# Triggers:
+#   - workflow_dispatch: manual run for a given release tag
+#     (default v0.7.0) — produces that version's screenshots.
+#   - release published: automatic run for future versions.
+#
+# The quick-chat window loads muse.ai, so it needs network; if it
+# does not render there, that step fails honestly and the workflow
+# stays green (continue-on-error) — the welcome screenshots are the
+# required output, quick chat is best effort.
+#
+# The build workflow (build-windows.yml) is untouched; this file only
+# adds the screenshot job.
+
+name: Windows screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to screenshot (e.g. v0.7.0)'
+        required: true
+        default: 'v0.7.0'
+  release:
+    types: [published]
+
+jobs:
+  screenshots:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+
+      - name: Download the release setup exe
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          Write-Host "Downloading setup exe for tag $env:TAG"
+          gh release download "$env:TAG" --pattern 'MuseDesktop-*-setup-x64.exe' --dir "$env:RUNNER_TEMP\release"
+          Get-ChildItem "$env:RUNNER_TEMP\release"
+
+      - name: Install silently
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem "$env:RUNNER_TEMP\release\MuseDesktop-*-setup-x64.exe" | Select-Object -First 1
+          if (-not $exe) { throw "setup exe not found in $env:RUNNER_TEMP\release" }
+          Write-Host "Installing $($exe.FullName)"
+          $proc = Start-Process -FilePath $exe.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "installer exited with code $($proc.ExitCode)" }
+          $candidates = @(
+            "$env:LOCALAPPDATA\Programs\Muse Desktop (Unofficial)\Muse Desktop (Unofficial).exe",
+            "$env:ProgramFiles\Muse Desktop (Unofficial)\Muse Desktop (Unofficial).exe"
+          )
+          $installed = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $installed) { throw "installed exe not found; checked: $($candidates -join ', ')" }
+          Write-Host "Installed at $installed"
+          "MUSE_DESKTOP_EXE=$installed" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Screenshot welcome page (all four themes)
+        shell: pwsh
+        env:
+          SCREENSHOT_OUT_DIR: ${{ github.workspace }}\windows-screenshots
+        run: npx playwright test tests/windows-screenshots.spec.js --grep "welcome page" --reporter=list
+
+      - name: Screenshot quick-chat window (best effort)
+        continue-on-error: true
+        shell: pwsh
+        env:
+          SCREENSHOT_OUT_DIR: ${{ github.workspace }}\windows-screenshots
+        run: npx playwright test tests/windows-screenshots.spec.js --grep "quick chat" --reporter=list
+
+      - name: List screenshots
+        shell: pwsh
+        run: Get-ChildItem windows-screenshots | Format-Table Name, Length
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: windows-screenshots-${{ inputs.tag || github.ref_name }}
+          path: windows-screenshots/
+          if-no-files-found: warn
