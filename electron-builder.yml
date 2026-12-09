@@ -15,31 +15,6 @@ win:
       arch:
         - x64
   icon: assets/icon.ico
-mac:
-  target:
-    - target: dmg
-      arch:
-        - x64
-        - arm64
-    - target: zip
-      arch:
-        - x64
-        - arm64
-  icon: assets/icon.icns
-  category: public.app-category.utilities
-  artifactName: MuseDesktop-${version}-mac-${arch}.${ext}
-linux:
-  target:
-    - target: AppImage
-      arch:
-        - x64
-    - target: tar.gz
-      arch:
-        - x64
-  icon: assets/icon.png
-  category: Utility
-  artifactName: MuseDesktop-${version}-linux-${arch}.${ext}
-  syncDesktopName: true
 # Update feed for electron-updater: the build writes dist/latest.yml
 # (NSIS target) with the installer name, hash and size, and the
 # release carries that file so the app can find new versions.
@@ -58,11 +33,5 @@ nsis:
   artifactName: MuseDesktop-${version}-setup-${arch}.${ext}
 portable:
   artifactName: MuseDesktop-${version}-portable-${arch}.${ext}
-dmg:
-  artifactName: MuseDesktop-${version}-mac-${arch}.${ext}
-  window:
-    width: 540
-    height: 380
-# No code signing is configured for this community build: macOS builds
-# are unsigned (first launch needs right-click -> Open), Windows and
-# Linux builds are unsigned as well.
+# No code signing is configured for this community build: the Windows
+# builds are unsigned.

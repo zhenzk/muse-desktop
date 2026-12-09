@@ -12,11 +12,14 @@ Chinese version: [README.md](README.md).
 
 ## What it is
 
-A desktop client for Windows, macOS, and Linux: open it and you get
+A desktop client for Windows only: open it and you get
 a large muse.ai window, with a system tray, dual side-by-side windows,
 multi-account windows, per-window zoom, a quick-chat popup, keyboard
 shortcuts, and four switchable themes. You sign in with your own Muse
 account, inside the muse.ai page.
+
+Windows only: v0.7.0 also shipped macOS and Linux builds, but they
+are no longer maintained — Meta already ships an official Mac app.
 
 ## Sign-in
 
@@ -156,18 +159,11 @@ not test it.
 | Platform | Download |
 | --- | --- |
 | Windows 10/11 x64 | [Installer MuseDesktop-0.7.0-setup-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-setup-x64.exe) · [Portable MuseDesktop-0.7.0-portable-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-portable-x64.exe) |
-| macOS 13+ (Intel / Apple Silicon) | [MuseDesktop-0.7.0-mac-x64.dmg](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-mac-x64.dmg) · [MuseDesktop-0.7.0-mac-arm64.dmg](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-mac-arm64.dmg) · [zip (x64)](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-mac-x64.zip) · [zip (arm64)](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-mac-arm64.zip) |
-| Linux x64 | [MuseDesktop-0.7.0-linux-x86_64.AppImage](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-linux-x86_64.AppImage) · [MuseDesktop-0.7.0-linux-x64.tar.gz](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-linux-x64.tar.gz) |
 
-- The macOS builds are **unsigned** (this project has no Apple
-  Developer account): on first launch, right-click the app → Open,
-  then click "Open" again; afterwards it opens normally by
-  double-clicking. The source is open; everything is in this
-  repository.
-- On Linux, make the AppImage executable and run it directly
-  (`chmod +x MuseDesktop-0.7.0-linux-x86_64.AppImage`); some distros
-  need FUSE first (e.g. `sudo apt install libfuse2`). Or unpack the
-  tar.gz and run the executable inside.
+- v0.7.0 also shipped macOS and Linux builds (see the
+  [v0.7.0 release](https://github.com/zhenzk/muse-desktop/releases/tag/v0.7.0));
+  they are no longer maintained: Meta already ships an official Mac
+  app, and this project is Windows only.
 - Or build it yourself from source (below); no prebuilt binaries are
   committed to the repository.
 
@@ -216,18 +212,12 @@ git clone https://github.com/zhenzk/muse-desktop.git
 cd muse-desktop
 npm ci
 npm run dist:win     # Windows: NSIS installer + portable
-npm run dist:mac     # macOS: dmg + zip (x64 and arm64; must run on macOS)
-npm run dist:linux   # Linux: AppImage + tar.gz (x64)
 ```
 
 Build output is in `dist/`:
 
 - `MuseDesktop-0.7.0-setup-x64.exe`: Windows NSIS installer
 - `MuseDesktop-0.7.0-portable-x64.exe`: Windows portable build
-- `MuseDesktop-0.7.0-mac-x64.dmg` / `MuseDesktop-0.7.0-mac-arm64.dmg`: macOS disk images (unsigned)
-- `MuseDesktop-0.7.0-mac-x64.zip` / `MuseDesktop-0.7.0-mac-arm64.zip`: macOS archives
-- `MuseDesktop-0.7.0-linux-x86_64.AppImage`: Linux portable build
-- `MuseDesktop-0.7.0-linux-x64.tar.gz`: Linux archive
 
 To see only the unpacked directory (no installer):
 
@@ -238,9 +228,8 @@ npm run pack:win-dir
 > Note: building the NSIS installer with `npm run dist:win` on Linux
 > needs `wine` (electron-builder runs makensis under wine). Without
 > wine the NSIS step fails, but `pack:win-dir` (the unpacked
-> directory) is unaffected. The macOS dmg can only be produced on
-> macOS; running `npm run dist:mac` on Linux fails. Official builds
-> are made by the GitHub Actions workflow described below.
+> directory) is unaffected. Official builds are made by the GitHub
+> Actions workflow described below (windows-latest).
 
 Run in development (needs a display):
 
@@ -251,13 +240,11 @@ npm start
 ## How the installers are produced
 
 This repository commits no prebuilt binaries. Builds are done by
-GitHub Actions: `.github/workflows/build-windows.yml` runs a
-three-platform matrix (windows-latest runs `npm run dist:win`,
-macos-latest runs `npm run dist:mac`, ubuntu-latest runs
-`npm run dist:linux`) and uploads each platform's artifacts plus the
-update metadata (`latest.yml` / `latest-mac.yml` /
-`latest-linux.yml`). Tagging `v*` or manually triggering the workflow
-on the Actions page starts a build.
+GitHub Actions: `.github/workflows/build-windows.yml` runs
+`npm run dist:win` on windows-latest and uploads the installer,
+the portable build, and the update metadata (`latest.yml`) as
+artifacts. Tagging `v*` or manually triggering the workflow on the
+Actions page starts a build.
 
 ## Privacy
 

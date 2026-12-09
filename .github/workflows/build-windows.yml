@@ -8,30 +8,7 @@ on:
 
 jobs:
   build:
-    strategy:
-      matrix:
-        include:
-          - os: windows-latest
-            artifact: muse-desktop-windows-x64
-            command: npm run dist:win
-            files: |
-              dist/*.exe
-              dist/latest.yml
-          - os: macos-latest
-            artifact: muse-desktop-macos
-            command: npm run dist:mac
-            files: |
-              dist/*.dmg
-              dist/*.zip
-              dist/latest-mac.yml
-          - os: ubuntu-latest
-            artifact: muse-desktop-linux-x64
-            command: npm run dist:linux
-            files: |
-              dist/*.AppImage
-              dist/*.tar.gz
-              dist/latest-linux.yml
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -39,9 +16,11 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: ${{ matrix.command }}
+      - run: npm run dist:win
       - uses: actions/upload-artifact@v5
         with:
-          name: ${{ matrix.artifact }}
-          path: ${{ matrix.files }}
+          name: muse-desktop-windows-x64
+          path: |
+            dist/*.exe
+            dist/latest.yml
           if-no-files-found: error

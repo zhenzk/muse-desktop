@@ -10,10 +10,13 @@ English version: [README_EN.md](README_EN.md).
 
 ## 是什么
 
-一个桌面客户端（Windows、macOS、Linux）：打开即是一个放大的
+一个 Windows 桌面客户端：打开即是一个放大的
 muse.ai 窗口，带托盘、双窗口并排、多账号窗口、每窗口独立缩放、
 快速聊天小窗和快捷键，还有 4 个可换的主题。登录用你自己的
 Muse 账号，在 muse.ai 页面内完成。
+
+只做 Windows：v0.7.0 也发过 macOS / Linux 构建，但从本版起
+不再维护——官方已有 Mac 版。
 
 ## 登录说明
 
@@ -117,16 +120,10 @@ npm start -- --screenshot=docs/screenshots/welcome-ink.png  # 开发调试：截
 | 平台 | 下载 |
 | --- | --- |
 | Windows 10/11 x64 | [安装包 MuseDesktop-0.7.0-setup-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-setup-x64.exe) · [便携版 MuseDesktop-0.7.0-portable-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-portable-x64.exe) |
-| macOS 13+（Intel / Apple Silicon） | [MuseDesktop-0.7.0-mac-x64.dmg](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-mac-x64.dmg) · [MuseDesktop-0.7.0-mac-arm64.dmg](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-mac-arm64.dmg) · [zip 版（x64）](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-mac-x64.zip) · [zip 版（arm64）](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-mac-arm64.zip) |
-| Linux x64 | [MuseDesktop-0.7.0-linux-x86_64.AppImage](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-linux-x86_64.AppImage) · [MuseDesktop-0.7.0-linux-x64.tar.gz](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-linux-x64.tar.gz) |
 
-- macOS 安装包**未签名**（本项目没有 Apple Developer 账号）：
-  首次打开时右键点应用 → 打开，再点“打开”即可；之后正常双击
-  打开。应用本身是开源的，代码都在仓库里。
-- Linux 的 AppImage 下载后加可执行权限就能直接运行
-  （`chmod +x MuseDesktop-0.7.0-linux-x86_64.AppImage`）；个别发行版
-  需要先装 FUSE（比如 `sudo apt install libfuse2`）；tar.gz 解压
-  后运行里面的可执行文件。
+- v0.7.0 也发过 macOS / Linux 构建（见
+  [v0.7.0 Release](https://github.com/zhenzk/muse-desktop/releases/tag/v0.7.0)），
+  从本版起不再维护：官方已有 Mac 版，本项目只做 Windows。
 - 也可以从源码自己构建（见下），仓库里不提交任何预编译产物。
 
 ## 界面
@@ -171,18 +168,12 @@ git clone https://github.com/zhenzk/muse-desktop.git
 cd muse-desktop
 npm ci
 npm run dist:win     # Windows：NSIS 安装包 + 便携版
-npm run dist:mac     # macOS：dmg + zip（x64 与 arm64；需在 macOS 上跑）
-npm run dist:linux   # Linux：AppImage + tar.gz（x64）
 ```
 
 构建产物在 `dist/`：
 
 - `MuseDesktop-0.7.0-setup-x64.exe`：Windows NSIS 安装包
 - `MuseDesktop-0.7.0-portable-x64.exe`：Windows 便携版
-- `MuseDesktop-0.7.0-mac-x64.dmg` / `MuseDesktop-0.7.0-mac-arm64.dmg`：macOS 磁盘映像（未签名）
-- `MuseDesktop-0.7.0-mac-x64.zip` / `MuseDesktop-0.7.0-mac-arm64.zip`：macOS 压缩包
-- `MuseDesktop-0.7.0-linux-x86_64.AppImage`：Linux 便携版
-- `MuseDesktop-0.7.0-linux-x64.tar.gz`：Linux 压缩包
 
 只想看解包后的目录（不做安装包）：
 
@@ -193,10 +184,7 @@ npm run pack:win-dir
 > 注意：在 Linux 上跑 `npm run dist:win` 的 NSIS 安装包需要
 > `wine`（electron-builder 用 wine 运行 makensis）；没有 wine 时
 > NSIS 步骤会失败，但 `pack:win-dir`（解包目录）不受影响。
-> macOS 的 dmg 只能在 macOS 上生成，在 Linux 上跑
-> `npm run dist:mac` 会失败。正式的安装包请走下面说的
-> GitHub Actions（windows-latest / macos-latest /
-> ubuntu-latest）。
+> 正式的安装包请走下面说的 GitHub Actions（windows-latest）。
 
 开发运行（需要图形界面）：
 
@@ -207,12 +195,9 @@ npm start
 ## 安装包是怎么产生的
 
 本仓库不提交任何预编译产物。构建由 GitHub Actions 完成：
-`.github/workflows/build-windows.yml` 在三个平台上跑矩阵构建
-（windows-latest 跑 `npm run dist:win`，macos-latest 跑
-`npm run dist:mac`，ubuntu-latest 跑 `npm run dist:linux`），把
-各平台产物和更新信息（`latest.yml` / `latest-mac.yml` /
-`latest-linux.yml`）作为 Artifacts 上传。打 tag `v*` 或在 Actions
-页手动触发即可。
+`.github/workflows/build-windows.yml` 在 windows-latest 上跑
+`npm run dist:win`，把安装包、便携版和更新信息（`latest.yml`）
+作为 Artifacts 上传。打 tag `v*` 或在 Actions 页手动触发即可。
 
 ## 隐私
 
