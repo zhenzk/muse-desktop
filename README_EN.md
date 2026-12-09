@@ -96,12 +96,18 @@ you for your password, and it never sees or stores your password.
   Windows native notification appears. Muse reply notifications
   come from the muse.ai page itself; the shell cannot see replies
   inside the page and does not send notifications for them.
-- Update check: "Check for updates" in the tray menu or the Help
-  menu checks GitHub Releases for the latest version. If a newer
-  version is found, a notification appears and asks whether to open
-  the download page. **It never downloads an installer automatically**
-  (automatic updates would need electron-updater and a published
-  release, which this version does not do). If the `repository` field
+- Update check / one-click update: "Check for updates" in the tray
+  menu or the Help menu first checks GitHub Releases through
+  electron-updater. If a newer version is found, it asks whether to
+  "Download and install" (download is the default), and after the
+  download finishes it asks again whether to "Install now and restart".
+  **Nothing is downloaded or installed silently — it never moves
+  without asking**; you can also open the release page to download
+  manually, or pick "Later". The startup update check is off by
+  default and does not reach out on its own. If the one-click path is
+  unavailable (no network, or the release has no update metadata), it
+  falls back to the old way: a notification and an offer to open the
+  download page, never an automatic download. If the `repository` field
   in `package.json` is still the `<your-account>` placeholder, the
   update check simply says "repository not configured" instead of
   erroring; you can also point it at a published repository with the
@@ -158,8 +164,8 @@ npm run dist:win
 
 Build output is in `dist/`:
 
-- `Muse Desktop (Unofficial)-0.5.0-setup-x64.exe`: NSIS installer
-- `Muse Desktop (Unofficial)-0.5.0-portable-x64.exe`: portable build
+- `MuseDesktop-0.6.0-setup-x64.exe`: NSIS installer
+- `MuseDesktop-0.6.0-portable-x64.exe`: portable build
 
 To see only the unpacked directory (no installer):
 

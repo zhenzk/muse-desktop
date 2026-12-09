@@ -22,4 +22,5 @@ jobs:
           name: muse-desktop-windows-x64
           path: |
             dist/*.exe
+            dist/latest.yml
           if-no-files-found: error

@@ -15,12 +15,22 @@ win:
       arch:
         - x64
   icon: assets/icon.ico
+# Update feed for electron-updater: the build writes dist/latest.yml
+# (NSIS target) with the installer name, hash and size, and the
+# release carries that file so the app can find new versions.
+# Artifact names are clean (no spaces/parens) on purpose: GitHub
+# normalizes spaced/paren asset names on upload, which would break
+# the path recorded in latest.yml.
+publish:
+  provider: github
+  owner: zhenzk
+  repo: muse-desktop
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   shortcutName: Muse Desktop (Unofficial)
-  artifactName: ${productName}-${version}-setup-${arch}.${ext}
+  artifactName: MuseDesktop-${version}-setup-${arch}.${ext}
 portable:
-  artifactName: ${productName}-${version}-portable-${arch}.${ext}
+  artifactName: MuseDesktop-${version}-portable-${arch}.${ext}
 # No code signing is configured for this community build.

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Muse Desktop (Unofficial) — v0.5.0
+ * Muse Desktop (Unofficial) — v0.6.0
  * An open-source Electron shell that loads https://muse.ai in a desktop
  * window. It does NOT reimplement Muse, and it is not made by, endorsed
  * by, or affiliated with Meta.
@@ -19,8 +19,18 @@ const { app, BrowserWindow, Tray, Menu, nativeImage, shell, ipcMain, dialog, scr
 const path = require('path');
 const fs = require('fs');
 
+// electron-updater is optional at runtime: if it fails to load, the
+// update check falls back to the GitHub API path (open release page,
+// never downloads).
+let autoUpdater = null;
+try {
+  ({ autoUpdater } = require('electron-updater'));
+} catch (err) {
+  log('electron-updater unavailable:', err.message);
+}
+
 const APP_ID = 'unofficial.muse.desktop';
-const APP_VERSION = '0.5.0';
+const APP_VERSION = '0.6.0';
 const MUSE_URL = 'https://muse.ai';
 const WELCOME_FILE = path.join(__dirname, 'welcome.html');
 const ICON_PNG = path.join(__dirname, '..', 'assets', 'icon.png');
@@ -415,9 +425,165 @@ function compareVersions(a, b) {
   return 0;
 }
 
-// No auto-download: that needs electron-updater plus a published release,
-// which is out of scope. A newer release only notifies and offers to
-// open the release page in the system browser.
+// ---------------------------------------------------------------- one-click auto-update (v0.6.0)
+//
+// electron-updater reads the update feed from the GitHub release
+// (latest.yml, written by electron-builder and attached to the
+// release). Nothing is downloaded or installed without asking first:
+//   update available -> dialog: [下载并安装] [打开发布页] [稍后]
+//   download done    -> dialog: [现在安装并重启] [稍后]
+// autoDownload and autoInstallOnAppQuit are both off.
+// If electron-updater fails (dev run, no network, or the release has
+// no latest.yml yet), the check falls back to the GitHub API below,
+// which only offers to open the release page and never downloads.
+let updaterListenersReady = false;
+let updaterCheckPromise = null;
+
+function initAutoUpdater() {
+  if (!autoUpdater) return false;
+  if (updaterListenersReady) return true;
+  try {
+    autoUpdater.autoDownload = false;
+    autoUpdater.autoInstallOnAppQuit = false;
+    autoUpdater.logger = {
+      info: (...a) => log('[updater]', ...a),
+      warn: (...a) => log('[updater:warn]', ...a),
+      error: (...a) => log('[updater:error]', ...a),
+      debug: (...a) => log('[updater:debug]', ...a),
+    };
+    autoUpdater.on('update-downloaded', (info) => {
+      log('updater: update downloaded', info && info.version);
+      showInstallDialog(info).catch((err) => log('updater: install dialog failed:', err.message));
+    });
+    autoUpdater.on('error', (err) => {
+      log('updater error event:', err && err.message ? err.message : err);
+    });
+    updaterListenersReady = true;
+    log('updater configured (autoDownload off, autoInstallOnAppQuit off)');
+    return true;
+  } catch (err) {
+    log('updater init failed:', err.message);
+    return false;
+  }
+}
+
+async function showInstallDialog(info) {
+  const version = (info && info.version) || '';
+  const { response } = await dialog.showMessageBox({
+    type: 'info',
+    title: '新版本已下载',
+    message: `Muse Desktop v${version} 已下载完成。`,
+    detail: '现在安装会退出应用并启动安装程序；选“稍后”则下次检查更新时再提示。',
+    buttons: ['现在安装并重启', '稍后'],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (response === 0) {
+    log('updater: quitAndInstall');
+    autoUpdater.quitAndInstall();
+  } else {
+    log('updater: install deferred by user');
+  }
+}
+
+// One electron-updater check. Resolves when the check settles
+// (available / not-available / error). On "available" it shows the
+// download dialog; if the user confirms, the download starts and the
+// install dialog is shown later by the update-downloaded listener.
+function checkViaAutoUpdater(manual, repo) {
+  if (updaterCheckPromise) return updaterCheckPromise;
+  updaterCheckPromise = new Promise((resolve) => {
+    let done = false;
+    let timer = null;
+    const finish = (r) => {
+      if (done) return;
+      done = true;
+      if (timer) clearTimeout(timer);
+      // Detach the one-shot listeners so a late event from a timed-out
+      // or failed check can never pop a dialog out of the blue.
+      autoUpdater.removeListener('update-available', onAvailable);
+      autoUpdater.removeListener('update-not-available', onNotAvailable);
+      autoUpdater.removeListener('error', onError);
+      resolve(r);
+    };
+    const onAvailable = async (info) => {
+      const latest = String((info && info.version) || '');
+      log('updater: update available', latest);
+      showNotification('Muse Desktop 有新版本', `发现 v${latest}，当前 v${APP_VERSION}。`);
+      const releaseUrl = `https://github.com/${repo.owner}/${repo.repo}/releases/tag/v${latest}`;
+      const { response } = await dialog.showMessageBox({
+        type: 'info',
+        title: '发现新版本',
+        message: `Muse Desktop v${latest} 已发布（当前 v${APP_VERSION}）。`,
+        detail: '点“下载并安装”会下载新版本安装包（约 116 MB），下载完成后会再问你要不要现在安装；也可以先打开发布页手动下载，或稍后再说。下载前不会安装任何东西。',
+        buttons: ['下载并安装', '打开发布页', '稍后'],
+        defaultId: 0,
+        cancelId: 2,
+      });
+      if (response === 0) {
+        log('updater: user confirmed download', latest);
+        try {
+          await autoUpdater.downloadUpdate();
+        } catch (err) {
+          log('updater: download failed:', err.message);
+          const { response: r2 } = await dialog.showMessageBox({
+            type: 'warning',
+            title: '下载失败',
+            message: '新版本下载失败',
+            detail: `${String((err && err.message) || err)}。可以到发布页手动下载安装包。`,
+            buttons: ['打开发布页', '关闭'],
+            defaultId: 0,
+            cancelId: 1,
+          });
+          if (r2 === 0) openExternal(releaseUrl);
+        }
+      } else if (response === 1) {
+        openExternal(releaseUrl);
+      }
+      finish({ status: 'available', latest });
+    };
+    const onNotAvailable = (info) => {
+      const latest = (info && info.version) || '';
+      log('updater: up to date (latest', latest + ', current', APP_VERSION + ')');
+      if (manual) {
+        dialog.showMessageBox({
+          type: 'info',
+          title: '检查更新',
+          message: `已是最新版本（v${APP_VERSION}）。`,
+        });
+      }
+      finish({ status: 'up-to-date', latest: String(latest) });
+    };
+    const onError = (err) => {
+      log('updater: check failed:', err && err.message ? err.message : err);
+      finish({ status: 'error', error: String((err && err.message) || err) });
+    };
+    autoUpdater.once('update-available', onAvailable);
+    autoUpdater.once('update-not-available', onNotAvailable);
+    autoUpdater.once('error', onError);
+    // Safety net: electron-updater can hang (e.g. a network request
+    // that never settles in a dev run). Never block the manual check
+    // forever — time out and let the caller fall back to the API check.
+    timer = setTimeout(() => {
+      log('updater: check timed out after 20s');
+      finish({ status: 'error', error: 'timeout after 20s' });
+    }, 20000);
+    if (timer.unref) timer.unref();
+    try {
+      const p = autoUpdater.checkForUpdates();
+      if (p && typeof p.catch === 'function') p.catch(onError);
+    } catch (err) {
+      onError(err);
+    }
+  });
+  updaterCheckPromise = updaterCheckPromise.finally(() => { updaterCheckPromise = null; });
+  return updaterCheckPromise;
+}
+
+// Entry point for update checks (menu, tray, --check-update, startup).
+// Tries the one-click electron-updater path first; on failure falls
+// back to the GitHub API check below, which only offers to open the
+// release page and never downloads.
 async function checkForUpdate(manual) {
   const repo = getUpdateRepo();
   if (!repo) {
@@ -432,6 +598,14 @@ async function checkForUpdate(manual) {
     }
     return { status: 'not-configured' };
   }
+  // 1) One-click path: electron-updater (asks before download/install).
+  if (initAutoUpdater()) {
+    const r = await checkViaAutoUpdater(manual, repo);
+    if (r.status !== 'error') return r;
+    log('update check: electron-updater failed, falling back to GitHub API check');
+  }
+  // 2) Fallback: GitHub API check. Only offers to open the release
+  //    page; it never downloads anything.
   const url = `https://api.github.com/repos/${repo.owner}/${repo.repo}/releases/latest`;
   log('update check: querying', url, `(source: ${repo.source})`);
   try {
@@ -464,7 +638,7 @@ async function checkForUpdate(manual) {
         type: 'info',
         title: '发现新版本',
         message: `Muse Desktop v${latest} 已发布（当前 v${APP_VERSION}）。`,
-        detail: '本应用不自动下载安装包。点“打开发布页”到 GitHub Releases 下载新版本。',
+        detail: '自动更新这次不可用（本次检查走备用通道），点“打开发布页”到 GitHub Releases 手动下载新版本。',
         buttons: ['打开发布页', '稍后'],
         defaultId: 0,
         cancelId: 1,
@@ -1123,6 +1297,7 @@ if (!gotLock) {
 
     applyLoginItem();
     log('notifications supported:', Notification.isSupported());
+    initAutoUpdater();
 
     const qsOk = globalShortcut.register('CommandOrControl+Alt+M', () => {
       log('global shortcut Ctrl+Alt+M pressed');

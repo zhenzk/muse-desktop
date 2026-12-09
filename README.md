@@ -70,10 +70,14 @@ English version: [README_EN.md](README_EN.md).
 - 原生通知：更新检查发现新版本、托盘菜单“发送测试通知”时会弹
   Windows 原生通知。Muse 的回复提醒由 muse.ai 网页自己提供，
   壳子看不到页面里的回复，不会替它发通知
-- 检查更新：托盘菜单或帮助菜单“检查更新”，到 GitHub Releases 查
-  最新版；发现新版会弹通知并问你要不要打开下载页。**不自动下载
-  安装包**（自动更新需要 electron-updater 和已发布的 Release，
-  本版不做）。如果 `package.json` 的 repository 还是 `<你的账号>`
+- 检查更新 / 一键更新：托盘菜单或帮助菜单“检查更新”，先走
+  electron-updater 到 GitHub Releases 查最新版；发现新版会先问你
+  要不要“下载并安装”（默认就是下载），下载完再问你要不要“现在安
+  装并重启”。**下载和安装都不会悄悄进行，不问你就不动**；也可以选
+  “打开发布页”手动下载，或“稍后”下次再提示。启动时检查更新默认
+  关，不主动联网。如果自动更新不可用（比如没联网、或 Release 里没
+  有更新信息），会退回原来的方式：只弹通知、问你要不要打开下载页，
+  绝不自动下载。如果 `package.json` 的 repository 还是 `<你的账号>`
   占位，检查更新会直接告诉你“尚未配置仓库地址”，不会报错；也
   可以用环境变量 `MUSE_DESKTOP_UPDATE_REPO=owner/repo` 指定一
   个已发布的仓库来测试这条链路
@@ -121,8 +125,8 @@ npm run dist:win
 
 构建产物在 `dist/`：
 
-- `Muse Desktop (Unofficial)-0.5.0-setup-x64.exe`：NSIS 安装包
-- `Muse Desktop (Unofficial)-0.5.0-portable-x64.exe`：便携版
+- `MuseDesktop-0.6.0-setup-x64.exe`：NSIS 安装包
+- `MuseDesktop-0.6.0-portable-x64.exe`：便携版
 
 只想看解包后的目录（不做安装包）：
 
