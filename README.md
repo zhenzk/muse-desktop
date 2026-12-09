@@ -148,6 +148,20 @@ npm start -- --screenshot=docs/screenshots/welcome-ink.png  # 开发调试：截
 参数），不是效果图。进入 muse.ai 后的对话界面由 muse.ai 提供，
 主题不改动它。
 
+Windows 真机渲染（未登录状态：v0.7.0 安装包在 windows-latest
+跑手上静默安装后，用 Playwright 驱动已安装程序实测截取）：
+
+| 主题 | Windows 上的样子 |
+| --- | --- |
+| 墨青（默认） | ![欢迎页（墨青主题，Windows）](docs/screenshots/welcome-windows-ink.png) |
+| 午夜 | ![欢迎页（午夜主题，Windows）](docs/screenshots/welcome-windows-midnight.png) |
+| 暖沙 | ![欢迎页（暖沙主题，Windows）](docs/screenshots/welcome-windows-sand.png) |
+| 雾蓝 | ![欢迎页（雾蓝主题，Windows）](docs/screenshots/welcome-windows-mist.png) |
+
+快速聊天窗口（未登录，muse.ai 登录页真实加载）：
+
+![快速聊天窗口（Windows，未登录）](docs/screenshots/quick-chat-windows.png)
+
 ## 从源码构建
 
 需要 Node.js 24 LTS。

@@ -192,6 +192,21 @@ with the `--screenshot` flag), not mockups. The conversation UI after
 entering muse.ai is provided by muse.ai itself; themes do not change
 it.
 
+Renders on real Windows (not signed in: the v0.7.0 installer was
+silently installed on a windows-latest runner, then the installed app
+was driven with Playwright to take these):
+
+| Theme | Look on Windows |
+| --- | --- |
+| Ink (default) | ![Welcome page (Ink theme, Windows)](docs/screenshots/welcome-windows-ink.png) |
+| Midnight | ![Welcome page (Midnight theme, Windows)](docs/screenshots/welcome-windows-midnight.png) |
+| Sand | ![Welcome page (Sand theme, Windows)](docs/screenshots/welcome-windows-sand.png) |
+| Mist | ![Welcome page (Mist theme, Windows)](docs/screenshots/welcome-windows-mist.png) |
+
+Quick-chat window (not signed in, muse.ai sign-in page actually loaded):
+
+![Quick-chat window (Windows, not signed in)](docs/screenshots/quick-chat-windows.png)
+
 ## Build from source
 
 Requires Node.js 24 LTS.
