@@ -158,7 +158,7 @@ not test it.
 
 | Platform | Download |
 | --- | --- |
-| Windows 10/11 x64 | [Installer MuseDesktop-0.7.0-setup-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-setup-x64.exe) · [Portable MuseDesktop-0.7.0-portable-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-portable-x64.exe) |
+| Windows 10/11 x64 | [Installer MuseDesktop-0.7.1-setup-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.1/MuseDesktop-0.7.1-setup-x64.exe) · [Portable MuseDesktop-0.7.1-portable-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.1/MuseDesktop-0.7.1-portable-x64.exe) |
 
 - v0.7.0 also shipped macOS and Linux builds (see the
   [v0.7.0 release](https://github.com/zhenzk/muse-desktop/releases/tag/v0.7.0));
@@ -203,6 +203,19 @@ Quick-chat window (not signed in, muse.ai sign-in page actually loaded):
 
 ![Quick-chat window (Windows, not signed in)](docs/screenshots/quick-chat-windows.png)
 
+## Real-Windows verification
+
+Stay-signed-in, voice input, downloads, tray behavior, themes and
+the one-click auto-update flow can only be verified on a real
+Windows machine. A single-pass checklist (about 10 minutes, in
+Chinese, with a report template) lives at
+[docs/WINDOWS_VERIFICATION.md](docs/WINDOWS_VERIFICATION.md).
+Please report results on the matching issues:
+[#1](https://github.com/zhenzk/muse-desktop/issues/1) ·
+[#2](https://github.com/zhenzk/muse-desktop/issues/2) ·
+[#3](https://github.com/zhenzk/muse-desktop/issues/3) ·
+[#4](https://github.com/zhenzk/muse-desktop/issues/4).
+
 ## Build from source
 
 Requires Node.js 24 LTS.
@@ -216,8 +229,8 @@ npm run dist:win     # Windows: NSIS installer + portable
 
 Build output is in `dist/`:
 
-- `MuseDesktop-0.7.0-setup-x64.exe`: Windows NSIS installer
-- `MuseDesktop-0.7.0-portable-x64.exe`: Windows portable build
+- `MuseDesktop-0.7.1-setup-x64.exe`: Windows NSIS installer
+- `MuseDesktop-0.7.1-portable-x64.exe`: Windows portable build
 
 To see only the unpacked directory (no installer):
 

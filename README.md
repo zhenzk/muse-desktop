@@ -119,7 +119,7 @@ npm start -- --screenshot=docs/screenshots/welcome-ink.png  # 开发调试：截
 
 | 平台 | 下载 |
 | --- | --- |
-| Windows 10/11 x64 | [安装包 MuseDesktop-0.7.0-setup-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-setup-x64.exe) · [便携版 MuseDesktop-0.7.0-portable-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.0/MuseDesktop-0.7.0-portable-x64.exe) |
+| Windows 10/11 x64 | [安装包 MuseDesktop-0.7.1-setup-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.1/MuseDesktop-0.7.1-setup-x64.exe) · [便携版 MuseDesktop-0.7.1-portable-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.1/MuseDesktop-0.7.1-portable-x64.exe) |
 
 - v0.7.0 也发过 macOS / Linux 构建（见
   [v0.7.0 Release](https://github.com/zhenzk/muse-desktop/releases/tag/v0.7.0)），
@@ -146,7 +146,8 @@ npm start -- --screenshot=docs/screenshots/welcome-ink.png  # 开发调试：截
 主题不改动它。
 
 Windows 真机渲染（未登录状态：v0.7.0 安装包在 windows-latest
-跑手上静默安装后，用 Playwright 驱动已安装程序实测截取）：
+跑手上静默安装后，用 Playwright 驱动已安装程序实测截取；
+v0.7.1 界面与 v0.7.0 相同）：
 
 | 主题 | Windows 上的样子 |
 | --- | --- |
@@ -158,6 +159,18 @@ Windows 真机渲染（未登录状态：v0.7.0 安装包在 windows-latest
 快速聊天窗口（未登录，muse.ai 登录页真实加载）：
 
 ![快速聊天窗口（Windows，未登录）](docs/screenshots/quick-chat-windows.png)
+
+## Windows 真机验证
+
+长登录、语音、下载、托盘、主题、自动更新这几项只能在真实
+Windows 上验。维护者整理了一份一次测完的清单（约 10 分钟，
+含自动更新全流程的正确测法和回报模板）：
+[docs/WINDOWS_VERIFICATION.md](docs/WINDOWS_VERIFICATION.md)。
+测完欢迎把结果发到对应 issue：
+[#1 长登录](https://github.com/zhenzk/muse-desktop/issues/1) ·
+[#2 语音与文件](https://github.com/zhenzk/muse-desktop/issues/2) ·
+[#3 真机验证清单](https://github.com/zhenzk/muse-desktop/issues/3) ·
+[#4 自动更新](https://github.com/zhenzk/muse-desktop/issues/4)。
 
 ## 从源码构建
 
@@ -172,8 +185,8 @@ npm run dist:win     # Windows：NSIS 安装包 + 便携版
 
 构建产物在 `dist/`：
 
-- `MuseDesktop-0.7.0-setup-x64.exe`：Windows NSIS 安装包
-- `MuseDesktop-0.7.0-portable-x64.exe`：Windows 便携版
+- `MuseDesktop-0.7.1-setup-x64.exe`：Windows NSIS 安装包
+- `MuseDesktop-0.7.1-portable-x64.exe`：Windows 便携版
 
 只想看解包后的目录（不做安装包）：
 
