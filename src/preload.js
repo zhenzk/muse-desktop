@@ -7,7 +7,10 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('museDesktop', {
-  version: () => '0.7.0',
+  // The version lives in package.json; the main process reports it
+  // via app.getVersion(). Asking over IPC keeps this bridge from
+  // drifting out of sync with the real release version.
+  version: () => ipcRenderer.invoke('get-version'),
   goToMuse: () => ipcRenderer.invoke('go-to-muse'),
   // Theme: the current theme plus the full list (id/label/accent) for
   // the welcome page switcher. Themes only restyle this shell page.

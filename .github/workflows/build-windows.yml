@@ -16,6 +16,10 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      # Fail the release build if the tag and package.json disagree
+      # or a hardcoded version crept back into src/ (see
+      # scripts/check-version.js).
+      - run: npm run check-version
       - run: npm run dist:win
       - uses: actions/upload-artifact@v5
         with:

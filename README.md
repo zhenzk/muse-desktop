@@ -1,5 +1,9 @@
 # Muse Desktop (Unofficial)
 
+[![CI](https://github.com/zhenzk/muse-desktop/actions/workflows/ci.yml/badge.svg)](https://github.com/zhenzk/muse-desktop/actions/workflows/ci.yml)
+[![Build](https://github.com/zhenzk/muse-desktop/actions/workflows/build-windows.yml/badge.svg)](https://github.com/zhenzk/muse-desktop/actions/workflows/build-windows.yml)
+[![Latest release](https://img.shields.io/github/v/release/zhenzk/muse-desktop)](https://github.com/zhenzk/muse-desktop/releases/latest)
+
 > **免责声明：非官方开源项目，与 Meta 无关、未经 Meta 背书或授权。**
 > Muse 是 Meta 的个人 AI 助手产品。本项目只是一个桌面外壳，把
 > [muse.ai](https://muse.ai) 装进一个本地窗口，不重新实现 Muse，
@@ -88,7 +92,10 @@ Muse 账号，在 muse.ai 页面内完成。
   绝不自动下载。如果 `package.json` 的 repository 还是 `<你的账号>`
   占位，检查更新会直接告诉你“尚未配置仓库地址”，不会报错；也
   可以用环境变量 `MUSE_DESKTOP_UPDATE_REPO=owner/repo` 指定一
-  个已发布的仓库来测试这条链路
+  个已发布的仓库来测试这条链路。版本号只有一个来源
+  （`package.json`）：欢迎页页脚、“关于”对话框和更新提示里
+  显示的版本都来自它，CI 会拦住任何写死的版本号（v0.7.1 的
+  界面曾误显示 0.7.0，v0.7.2 已修复）
 - 外部链接：非 muse.ai 的链接用系统默认浏览器打开，不在应用内打开
 - 快捷键：`Ctrl+R` 刷新，`Ctrl+0` / `Ctrl++` / `Ctrl+-` 缩放，
   `Ctrl+Shift+D` 双窗口切换，`Ctrl+Alt+M` 快速聊天，
@@ -119,7 +126,7 @@ npm start -- --screenshot=docs/screenshots/welcome-ink.png  # 开发调试：截
 
 | 平台 | 下载 |
 | --- | --- |
-| Windows 10/11 x64 | [安装包 MuseDesktop-0.7.1-setup-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.1/MuseDesktop-0.7.1-setup-x64.exe) · [便携版 MuseDesktop-0.7.1-portable-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.1/MuseDesktop-0.7.1-portable-x64.exe) |
+| Windows 10/11 x64 | [安装包 MuseDesktop-0.7.2-setup-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.2/MuseDesktop-0.7.2-setup-x64.exe) · [便携版 MuseDesktop-0.7.2-portable-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.2/MuseDesktop-0.7.2-portable-x64.exe) |
 
 - v0.7.0 也发过 macOS / Linux 构建（见
   [v0.7.0 Release](https://github.com/zhenzk/muse-desktop/releases/tag/v0.7.0)），
@@ -184,8 +191,8 @@ npm run dist:win     # Windows：NSIS 安装包 + 便携版
 
 构建产物在 `dist/`：
 
-- `MuseDesktop-0.7.1-setup-x64.exe`：Windows NSIS 安装包
-- `MuseDesktop-0.7.1-portable-x64.exe`：Windows 便携版
+- `MuseDesktop-0.7.2-setup-x64.exe`：Windows NSIS 安装包
+- `MuseDesktop-0.7.2-portable-x64.exe`：Windows 便携版
 
 只想看解包后的目录（不做安装包）：
 

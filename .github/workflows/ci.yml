@@ -1,0 +1,30 @@
+# Fast sanity checks on every push / PR to main. No dependency
+# install needed: node --check parses the sources, and
+# scripts/check-version.js enforces the version single-source rule
+# (package.json only — see that file for why). The full Windows
+# build stays in build-windows.yml and runs on release tags.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Syntax-check sources
+        run: |
+          node --check src/main.js
+          node --check src/preload.js
+          node --check src/themes.js
+          node --check scripts/check-version.js
+      - name: Version single-source guard
+        run: npm run check-version

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Muse Desktop (Unofficial) — v0.7.0
+ * Muse Desktop (Unofficial)
  * An open-source Electron shell that loads https://muse.ai in a desktop
  * window. It does NOT reimplement Muse, and it is not made by, endorsed
  * by, or affiliated with Meta.
@@ -31,7 +31,13 @@ try {
 }
 
 const APP_ID = 'unofficial.muse.desktop';
-const APP_VERSION = '0.7.0';
+// Single source of truth: package.json. Electron reads the version
+// from there, and everything user-visible (About dialog, update
+// dialogs, the welcome-page footer via IPC) uses this value. Never
+// hardcode a version string here — v0.7.1 shipped with this constant
+// still saying 0.7.0, so the update check compared against the
+// wrong version. scripts/check-version.js guards against a relapse.
+const APP_VERSION = app.getVersion();
 const MUSE_URL = 'https://muse.ai';
 const WELCOME_FILE = path.join(__dirname, 'welcome.html');
 const ICON_PNG = path.join(__dirname, '..', 'assets', 'icon.png');
@@ -1362,11 +1368,12 @@ if (!gotLock) {
     }
   });
 
+  ipcMain.handle('get-version', () => APP_VERSION);
   ipcMain.handle('get-theme', () => themePayload());
   ipcMain.handle('set-theme', (_event, id) => setTheme(id));
 
   app.whenReady().then(() => {
-    log('app ready, electron', process.versions.electron, 'node', process.versions.node);
+    log('app ready, version', APP_VERSION, 'electron', process.versions.electron, 'node', process.versions.node);
     log('state loaded:', state.profiles.length, 'profiles, dualMode:', state.dualMode);
     log('settings loaded:', JSON.stringify(settings));
     if (cliDual) log('cli: --dual');

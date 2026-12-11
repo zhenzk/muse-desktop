@@ -1,5 +1,9 @@
 # Muse Desktop (Unofficial)
 
+[![CI](https://github.com/zhenzk/muse-desktop/actions/workflows/ci.yml/badge.svg)](https://github.com/zhenzk/muse-desktop/actions/workflows/ci.yml)
+[![Build](https://github.com/zhenzk/muse-desktop/actions/workflows/build-windows.yml/badge.svg)](https://github.com/zhenzk/muse-desktop/actions/workflows/build-windows.yml)
+[![Latest release](https://img.shields.io/github/v/release/zhenzk/muse-desktop)](https://github.com/zhenzk/muse-desktop/releases/latest)
+
 > **Disclaimer: an unofficial open-source project, not affiliated with,
 > endorsed by, or authorized by Meta.**
 > Muse is Meta's personal AI assistant. This project is only a desktop
@@ -122,7 +126,10 @@ you for your password, and it never sees or stores your password.
   update check simply says "repository not configured" instead of
   erroring; you can also point it at a published repository with the
   environment variable `MUSE_DESKTOP_UPDATE_REPO=owner/repo` to test
-  this path.
+  this path. The version number has a single source (`package.json`):
+  the welcome-page footer, the About dialog and the update prompts
+  all read it from there, and CI rejects any hardcoded version string
+  (v0.7.1's UI mistakenly showed 0.7.0; fixed in v0.7.2).
 - External links: links that are not muse.ai open in the system
   default browser, not inside the app.
 - Shortcuts: `Ctrl+R` reload, `Ctrl+0` / `Ctrl++` / `Ctrl+-` zoom,
@@ -158,7 +165,7 @@ not test it.
 
 | Platform | Download |
 | --- | --- |
-| Windows 10/11 x64 | [Installer MuseDesktop-0.7.1-setup-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.1/MuseDesktop-0.7.1-setup-x64.exe) · [Portable MuseDesktop-0.7.1-portable-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.1/MuseDesktop-0.7.1-portable-x64.exe) |
+| Windows 10/11 x64 | [Installer MuseDesktop-0.7.2-setup-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.2/MuseDesktop-0.7.2-setup-x64.exe) · [Portable MuseDesktop-0.7.2-portable-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.2/MuseDesktop-0.7.2-portable-x64.exe) |
 
 - v0.7.0 also shipped macOS and Linux builds (see the
   [v0.7.0 release](https://github.com/zhenzk/muse-desktop/releases/tag/v0.7.0));
@@ -229,8 +236,8 @@ npm run dist:win     # Windows: NSIS installer + portable
 
 Build output is in `dist/`:
 
-- `MuseDesktop-0.7.1-setup-x64.exe`: Windows NSIS installer
-- `MuseDesktop-0.7.1-portable-x64.exe`: Windows portable build
+- `MuseDesktop-0.7.2-setup-x64.exe`: Windows NSIS installer
+- `MuseDesktop-0.7.2-portable-x64.exe`: Windows portable build
 
 To see only the unpacked directory (no installer):
 

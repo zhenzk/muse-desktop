@@ -26,9 +26,20 @@
       <div class="feature"><span class="dot dot-a"></span><h2>布局记忆</h2><p>每个窗口的位置和大小都会记住，下次打开回到原处。</p></div>
       <div class="feature"><span class="dot dot-b"></span><h2>外部链接外跳</h2><p>非 muse.ai 的链接用系统浏览器打开。</p></div>
     </section>
-    <footer>非官方开源项目，与 Meta 无关、未经 Meta 背书。本应用不收集账号、密码或聊天内容。</footer>
+    <footer><span id="app-version"></span>非官方开源项目，与 Meta 无关、未经 Meta 背书。本应用不收集账号、密码或聊天内容。</footer>
   </main>
   <script>
+    // Show the real app version (reported by the main process from
+    // package.json) so bug reports and verification checklists can
+    // name the exact build. Stays blank outside the desktop shell.
+    (function () {
+      var bridge = window.museDesktop;
+      if (!bridge || typeof bridge.version !== 'function') return;
+      bridge.version().then(function (v) {
+        if (v) document.getElementById('app-version').textContent = 'Muse Desktop v' + v + ' · ';
+      }).catch(function () {});
+    })();
+
     document.getElementById('open-muse').addEventListener('click', function () {
       if (window.museDesktop && window.museDesktop.goToMuse) {
         window.museDesktop.goToMuse();

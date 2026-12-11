@@ -1,1 +1,24 @@
-{"author":"zhenzk","description":"Unofficial open-source Electron desktop shell for Muse (muse.ai) on Windows. Not affiliated with Meta.","desktopName":"Muse Desktop (Unofficial)","devDependencies":{"@playwright/test":"^1.65.2","electron":"^45.6.1","electron-builder":"^26.18.0"},"license":"MIT","main":"src/main.js","name":"muse-desktop","repository":"https://github.com/zhenzk/muse-desktop.git","scripts":{"dist:win":"electron-builder --win --x64 --publish never","pack:win-dir":"electron-builder --win --x64 --dir","start":"electron ."},"version":"0.7.1","dependencies":{"electron-updater":"^6.8.11"}}
+{
+  "author": "zhenzk",
+  "description": "Unofficial open-source Electron desktop shell for Muse (muse.ai) on Windows. Not affiliated with Meta.",
+  "desktopName": "Muse Desktop (Unofficial)",
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "license": "MIT",
+  "main": "src/main.js",
+  "name": "muse-desktop",
+  "repository": "https://github.com/zhenzk/muse-desktop.git",
+  "scripts": {
+    "dist:win": "electron-builder --win --x64 --publish never",
+    "pack:win-dir": "electron-builder --win --x64 --dir",
+    "start": "electron .",
+    "check-version": "node scripts/check-version.js"
+  },
+  "version": "0.7.2",
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}
