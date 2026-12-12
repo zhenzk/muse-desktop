@@ -6,7 +6,12 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
-contextBridge.exposeInMainWorld('museDesktop', {
+// Only the local welcome page gets the bridge. Remote pages loaded in
+// the same window (muse.ai, Meta auth) must not see window.museDesktop
+// at all — before v0.7.3 the bridge was exposed on every page, so any
+// script running on muse.ai could call goToMuse()/setTheme(). The main
+// process also verifies the IPC sender (see isWelcomeSender in main.js).
+if (window.location.protocol === 'file:') contextBridge.exposeInMainWorld('museDesktop', {
   // The version lives in package.json; the main process reports it
   // via app.getVersion(). Asking over IPC keeps this bridge from
   // drifting out of sync with the real release version.

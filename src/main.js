@@ -19,6 +19,7 @@ const { app, BrowserWindow, Tray, Menu, nativeImage, shell, ipcMain, dialog, scr
 const path = require('path');
 const fs = require('fs');
 const { DEFAULT_THEME_ID, isThemeId, resolveTheme, themeList } = require('./themes');
+const urlPolicy = require('./url-policy');
 
 // electron-updater is optional at runtime: if it fails to load, the
 // update check falls back to the GitHub API path (open release page,
@@ -251,40 +252,30 @@ function createProfile() {
 
 // ---------------------------------------------------------------- helpers
 
+// URL policy lives in src/url-policy.js (pure, unit-tested). Note the
+// welcome check is an exact path match against the bundled page —
+// before v0.7.3 any file:// URL counted as "welcome", so the main
+// window could be navigated to arbitrary local files.
 function isMuseUrl(url) {
-  try {
-    const u = new URL(url);
-    return u.protocol === 'https:' && (u.hostname === 'muse.ai' || u.hostname.endsWith('.muse.ai'));
-  } catch {
-    return false;
-  }
+  return urlPolicy.isMuseUrl(url);
 }
 
 function isWelcomeUrl(url) {
-  return url.startsWith('file://');
+  return urlPolicy.isWelcomeUrl(url, WELCOME_FILE);
 }
-
-// Meta sign-in leaves muse.ai for its auth domains. The post-2FA step
-// is a client-side navigation to auth.meta.com/hatch/session/bootstrap/;
-// if the guard below threw it to the system browser it would 404 there
-// (the bootstrap endpoint is not a standalone page) and the app would
-// stay stuck on "正在确认…". Auth pages therefore stay inside the app.
-const AUTH_HOSTS = ['auth.meta.com', 'accountscenter.meta.com', 'meta.com', 'facebook.com'];
 
 function isAuthUrl(url) {
-  try {
-    const u = new URL(url);
-    return u.protocol === 'https:' && AUTH_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith('.' + h));
-  } catch {
-    return false;
-  }
-}
-
-function isInAppUrl(url) {
-  return isMuseUrl(url) || isAuthUrl(url) || isWelcomeUrl(url);
+  return urlPolicy.isAuthUrl(url);
 }
 
 function openExternal(url) {
+  // Only http(s) ever leaves the app. file:, custom protocol handlers
+  // and other schemes from page content are dropped, never handed to
+  // the OS.
+  if (!urlPolicy.isSafeExternalUrl(url)) {
+    log('openExternal blocked (non-http scheme):', url);
+    return;
+  }
   shell.openExternal(url).catch((err) => log('openExternal failed:', err.message));
 }
 
@@ -1360,7 +1351,19 @@ if (!gotLock) {
     w.focus();
   });
 
+  // The preload bridge is only exposed on the local welcome page
+  // (see src/preload.js), and every IPC handler re-checks the sender
+  // here as a second line of defence: remote pages (muse.ai, Meta
+  // auth) must never be able to drive the shell.
+  function isWelcomeSender(event) {
+    const url = (event.senderFrame && event.senderFrame.url) || '';
+    if (isWelcomeUrl(url)) return true;
+    log('ipc blocked: sender is not the welcome page:', url);
+    return false;
+  }
+
   ipcMain.handle('go-to-muse', (event) => {
+    if (!isWelcomeSender(event)) return;
     const w = BrowserWindow.fromWebContents(event.sender);
     if (w && !w.isDestroyed()) {
       log('welcome -> muse.ai');
@@ -1368,9 +1371,9 @@ if (!gotLock) {
     }
   });
 
-  ipcMain.handle('get-version', () => APP_VERSION);
-  ipcMain.handle('get-theme', () => themePayload());
-  ipcMain.handle('set-theme', (_event, id) => setTheme(id));
+  ipcMain.handle('get-version', (event) => (isWelcomeSender(event) ? APP_VERSION : null));
+  ipcMain.handle('get-theme', (event) => (isWelcomeSender(event) ? themePayload() : null));
+  ipcMain.handle('set-theme', (event, id) => (isWelcomeSender(event) ? setTheme(id) : null));
 
   app.whenReady().then(() => {
     log('app ready, version', APP_VERSION, 'electron', process.versions.electron, 'node', process.versions.node);

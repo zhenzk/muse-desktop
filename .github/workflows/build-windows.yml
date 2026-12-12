@@ -20,6 +20,7 @@ jobs:
       # or a hardcoded version crept back into src/ (see
       # scripts/check-version.js).
       - run: npm run check-version
+      - run: npm test
       - run: npm run dist:win
       - uses: actions/upload-artifact@v5
         with:

@@ -126,7 +126,7 @@ npm start -- --screenshot=docs/screenshots/welcome-ink.png  # 开发调试：截
 
 | 平台 | 下载 |
 | --- | --- |
-| Windows 10/11 x64 | [安装包 MuseDesktop-0.7.2-setup-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.2/MuseDesktop-0.7.2-setup-x64.exe) · [便携版 MuseDesktop-0.7.2-portable-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.2/MuseDesktop-0.7.2-portable-x64.exe) |
+| Windows 10/11 x64 | [安装包 MuseDesktop-0.7.3-setup-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.3/MuseDesktop-0.7.3-setup-x64.exe) · [便携版 MuseDesktop-0.7.3-portable-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.3/MuseDesktop-0.7.3-portable-x64.exe) |
 
 - v0.7.0 也发过 macOS / Linux 构建（见
   [v0.7.0 Release](https://github.com/zhenzk/muse-desktop/releases/tag/v0.7.0)），
@@ -191,8 +191,8 @@ npm run dist:win     # Windows：NSIS 安装包 + 便携版
 
 构建产物在 `dist/`：
 
-- `MuseDesktop-0.7.2-setup-x64.exe`：Windows NSIS 安装包
-- `MuseDesktop-0.7.2-portable-x64.exe`：Windows 便携版
+- `MuseDesktop-0.7.3-setup-x64.exe`：Windows NSIS 安装包
+- `MuseDesktop-0.7.3-portable-x64.exe`：Windows 便携版
 
 只想看解包后的目录（不做安装包）：
 
@@ -230,8 +230,12 @@ npm start
 ## 技术
 
 Electron + 纯 JavaScript，无 TypeScript 构建步骤。
-`nodeIntegration` 关闭，`contextIsolation` 开启；preload 只暴露
-版本号和“打开 muse.ai”两个接口。
+`nodeIntegration` 关闭，`contextIsolation` 开启；preload 桥接
+（版本号、“打开 muse.ai”、主题）只暴露给本地欢迎页，muse.ai
+等远程页面看不到它，主进程还会校验 IPC 发送方。窗口只允许加载
+muse.ai、Meta 登录页和自带欢迎页（精确路径匹配，其他本地文件
+一律挡下）；交给系统浏览器打开的链接只允许 http/https。
+URL 策略在 `src/url-policy.js`，有单元测试（`npm test`）。
 
 ## 许可证
 

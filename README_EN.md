@@ -165,7 +165,7 @@ not test it.
 
 | Platform | Download |
 | --- | --- |
-| Windows 10/11 x64 | [Installer MuseDesktop-0.7.2-setup-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.2/MuseDesktop-0.7.2-setup-x64.exe) · [Portable MuseDesktop-0.7.2-portable-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.2/MuseDesktop-0.7.2-portable-x64.exe) |
+| Windows 10/11 x64 | [Installer MuseDesktop-0.7.3-setup-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.3/MuseDesktop-0.7.3-setup-x64.exe) · [Portable MuseDesktop-0.7.3-portable-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.3/MuseDesktop-0.7.3-portable-x64.exe) |
 
 - v0.7.0 also shipped macOS and Linux builds (see the
   [v0.7.0 release](https://github.com/zhenzk/muse-desktop/releases/tag/v0.7.0));
@@ -236,8 +236,8 @@ npm run dist:win     # Windows: NSIS installer + portable
 
 Build output is in `dist/`:
 
-- `MuseDesktop-0.7.2-setup-x64.exe`: Windows NSIS installer
-- `MuseDesktop-0.7.2-portable-x64.exe`: Windows portable build
+- `MuseDesktop-0.7.3-setup-x64.exe`: Windows NSIS installer
+- `MuseDesktop-0.7.3-portable-x64.exe`: Windows portable build
 
 To see only the unpacked directory (no installer):
 
@@ -282,7 +282,13 @@ Actions page starts a build.
 
 Electron + plain JavaScript, no TypeScript build step.
 `nodeIntegration` is off and `contextIsolation` is on; the preload
-only exposes the version and an "open muse.ai" interface.
+bridge (version, "open muse.ai", themes) is exposed only to the
+local welcome page — remote pages such as muse.ai never see it, and
+the main process re-checks the IPC sender. Windows may only load
+muse.ai, Meta sign-in pages and the bundled welcome page (exact
+path match; other local files are blocked), and only http/https
+links are handed to the system browser. The URL policy lives in
+`src/url-policy.js` with unit tests (`npm test`).
 
 ## License
 

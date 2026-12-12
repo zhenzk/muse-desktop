@@ -15,9 +15,10 @@
     "dist:win": "electron-builder --win --x64 --publish never",
     "pack:win-dir": "electron-builder --win --x64 --dir",
     "start": "electron .",
-    "check-version": "node scripts/check-version.js"
+    "check-version": "node scripts/check-version.js",
+    "test": "node --test tests/url-policy.test.js"
   },
-  "version": "0.7.2",
+  "version": "0.7.3",
   "dependencies": {
     "electron-updater": "^6.8.11"
   }
