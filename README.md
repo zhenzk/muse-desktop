@@ -152,7 +152,7 @@ npm start -- --screenshot=docs/screenshots/welcome-ink.png  # 开发调试：截
 参数），不是效果图。进入 muse.ai 后的对话界面由 muse.ai 提供，
 主题不改动它。
 
-Windows 真机渲染（未登录状态：v0.7.2 安装包在 windows-latest
+Windows 真机渲染（未登录状态：v0.7.3 安装包在 windows-latest
 跑手上静默安装后，用 Playwright 驱动已安装程序实测截取）：
 
 | 主题 | Windows 上的样子 |

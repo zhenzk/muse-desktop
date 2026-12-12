@@ -195,7 +195,7 @@ with the `--screenshot` flag), not mockups. The conversation UI after
 entering muse.ai is provided by muse.ai itself; themes do not change
 it.
 
-Renders on real Windows (not signed in: the v0.7.2 installer was
+Renders on real Windows (not signed in: the v0.7.3 installer was
 silently installed on a windows-latest runner, then the installed app
 was driven with Playwright to take these):
 
