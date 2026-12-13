@@ -15,11 +15,12 @@
  * directory.
  */
 
-const { app, BrowserWindow, Tray, Menu, nativeImage, shell, ipcMain, dialog, screen, globalShortcut, Notification } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, shell, ipcMain, dialog, screen, globalShortcut, Notification, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { DEFAULT_THEME_ID, isThemeId, resolveTheme, themeList } = require('./themes');
 const urlPolicy = require('./url-policy');
+const { buildContextMenuItems } = require('./context-menu');
 
 // electron-updater is optional at runtime: if it fails to load, the
 // update check falls back to the GitHub API path (open release page,
@@ -266,6 +267,63 @@ function isWelcomeUrl(url) {
 
 function isAuthUrl(url) {
   return urlPolicy.isAuthUrl(url);
+}
+
+// ---------------------------------------------------------------- context menu
+//
+// Electron has no default right-click menu, so before this the shell
+// offered no copy/paste/open-link/save-image on right-click at all.
+// The layout rules live in src/context-menu.js (pure, unit-tested);
+// here each item id is mapped to its action. Link handling follows
+// the same policy as window-open: muse.ai / Meta auth links stay in
+// the app, everything else goes to the system browser (http/https
+// only, via openExternal). Saving an image goes through the normal
+// download path, so the save dialog from configureSession applies.
+function attachContextMenu(win) {
+  win.webContents.on('context-menu', (_event, params) => {
+    const template = buildContextMenuItems(params).map((item) => {
+      if (item.type === 'separator') return { type: 'separator' };
+      const entry = { label: item.label, enabled: item.enabled };
+      switch (item.id) {
+        case 'spelling-suggestion':
+          entry.click = () => win.webContents.replaceMisspelling(item.word);
+          break;
+        case 'open-link':
+          entry.click = () => {
+            if (isMuseUrl(params.linkURL) || isAuthUrl(params.linkURL)) win.loadURL(params.linkURL);
+            else openExternal(params.linkURL);
+          };
+          break;
+        case 'copy-link':
+          entry.click = () => clipboard.writeText(params.linkURL);
+          break;
+        case 'save-image':
+          entry.click = () => win.webContents.downloadURL(params.srcURL);
+          break;
+        case 'copy-image':
+          entry.click = () => win.webContents.copyImageAt(params.x, params.y);
+          break;
+        case 'copy-image-address':
+          entry.click = () => clipboard.writeText(params.srcURL);
+          break;
+        case 'reload':
+          entry.click = () => win.webContents.reload();
+          break;
+        // Edit actions use Electron roles so they act on the focused
+        // field exactly like the Edit menu does.
+        case 'undo': entry.role = 'undo'; break;
+        case 'redo': entry.role = 'redo'; break;
+        case 'cut': entry.role = 'cut'; break;
+        case 'copy': entry.role = 'copy'; break;
+        case 'paste': entry.role = 'paste'; break;
+        case 'select-all': entry.role = 'selectAll'; break;
+        default:
+          log('context menu: unknown item id:', item.id);
+      }
+      return entry;
+    });
+    if (template.length > 0) Menu.buildFromTemplate(template).popup({ window: win });
+  });
 }
 
 function openExternal(url) {
@@ -813,6 +871,7 @@ function createWindow(profile, opts = {}) {
   windows.set(profile.id, win);
   if (profile.id === 'default' && !mainWin) mainWin = win;
   configureSession(win.webContents.session, profile.id);
+  attachContextMenu(win);
 
   const zoom = typeof profile.zoom === 'number' ? profile.zoom : 1;
   win.webContents.setZoomFactor(zoom);
@@ -966,6 +1025,7 @@ function createQuickChatWindow() {
   });
   quickWin = win;
   configureSession(win.webContents.session, 'default (quick chat)');
+  attachContextMenu(win);
 
   win.loadURL(MUSE_URL);
   log('quick chat window created, partition: default (shared with default profile), url:', MUSE_URL);
@@ -1210,6 +1270,21 @@ function buildMenu() {
         { label: '重新加载', accelerator: 'CmdOrCtrl+R', click: () => getActiveWindow()?.reload() },
         { type: 'separator' },
         { label: '退出', accelerator: 'CmdOrCtrl+Q', click: () => { quitting = true; app.quit(); } },
+      ],
+    },
+    {
+      // Standard Edit menu: without it the shell had no menu entry
+      // for copy/paste at all (roles carry the usual accelerators).
+      label: '编辑',
+      submenu: [
+        { label: '撤销', role: 'undo' },
+        { label: '重做', role: 'redo' },
+        { type: 'separator' },
+        { label: '剪切', role: 'cut' },
+        { label: '复制', role: 'copy' },
+        { label: '粘贴', role: 'paste' },
+        { type: 'separator' },
+        { label: '全选', role: 'selectAll' },
       ],
     },
     {

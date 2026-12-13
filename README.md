@@ -96,6 +96,10 @@ Muse 账号，在 muse.ai 页面内完成。
   （`package.json`）：欢迎页页脚、“关于”对话框和更新提示里
   显示的版本都来自它，CI 会拦住任何写死的版本号（v0.7.1 的
   界面曾误显示 0.7.0，v0.7.2 已修复）
+- 右键菜单与编辑菜单（v0.7.4）：在页面里右键有复制/粘贴/剪切/
+  全选（输入框里还有撤销/重做和拼写建议），链接可打开或复制地址，
+  图片可另存为（走保存对话框）、复制图片或复制图片地址；应用菜单
+  也有“编辑”一项。Electron 本身不带右键菜单，此前右键什么都不弹
 - 外部链接：非 muse.ai 的链接用系统默认浏览器打开，不在应用内打开
 - 快捷键：`Ctrl+R` 刷新，`Ctrl+0` / `Ctrl++` / `Ctrl+-` 缩放，
   `Ctrl+Shift+D` 双窗口切换，`Ctrl+Alt+M` 快速聊天，
@@ -126,7 +130,7 @@ npm start -- --screenshot=docs/screenshots/welcome-ink.png  # 开发调试：截
 
 | 平台 | 下载 |
 | --- | --- |
-| Windows 10/11 x64 | [安装包 MuseDesktop-0.7.3-setup-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.3/MuseDesktop-0.7.3-setup-x64.exe) · [便携版 MuseDesktop-0.7.3-portable-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.3/MuseDesktop-0.7.3-portable-x64.exe) |
+| Windows 10/11 x64 | [安装包 MuseDesktop-0.7.4-setup-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.4/MuseDesktop-0.7.4-setup-x64.exe) · [便携版 MuseDesktop-0.7.4-portable-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.4/MuseDesktop-0.7.4-portable-x64.exe) |
 
 - v0.7.0 也发过 macOS / Linux 构建（见
   [v0.7.0 Release](https://github.com/zhenzk/muse-desktop/releases/tag/v0.7.0)），
@@ -191,8 +195,8 @@ npm run dist:win     # Windows：NSIS 安装包 + 便携版
 
 构建产物在 `dist/`：
 
-- `MuseDesktop-0.7.3-setup-x64.exe`：Windows NSIS 安装包
-- `MuseDesktop-0.7.3-portable-x64.exe`：Windows 便携版
+- `MuseDesktop-0.7.4-setup-x64.exe`：Windows NSIS 安装包
+- `MuseDesktop-0.7.4-portable-x64.exe`：Windows 便携版
 
 只想看解包后的目录（不做安装包）：
 

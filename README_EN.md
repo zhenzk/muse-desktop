@@ -130,6 +130,13 @@ you for your password, and it never sees or stores your password.
   the welcome-page footer, the About dialog and the update prompts
   all read it from there, and CI rejects any hardcoded version string
   (v0.7.1's UI mistakenly showed 0.7.0; fixed in v0.7.2).
+- Context menu and Edit menu (v0.7.4): right-clicking in the page
+  offers copy/paste/cut/select-all (plus undo/redo and spelling
+  suggestions in text fields); links can be opened or copied, images
+  can be saved as (through the save dialog), copied, or have their
+  address copied. The app menu also has an Edit section. Electron
+  ships no context menu of its own, so right-click previously did
+  nothing at all.
 - External links: links that are not muse.ai open in the system
   default browser, not inside the app.
 - Shortcuts: `Ctrl+R` reload, `Ctrl+0` / `Ctrl++` / `Ctrl+-` zoom,
@@ -165,7 +172,7 @@ not test it.
 
 | Platform | Download |
 | --- | --- |
-| Windows 10/11 x64 | [Installer MuseDesktop-0.7.3-setup-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.3/MuseDesktop-0.7.3-setup-x64.exe) · [Portable MuseDesktop-0.7.3-portable-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.3/MuseDesktop-0.7.3-portable-x64.exe) |
+| Windows 10/11 x64 | [Installer MuseDesktop-0.7.4-setup-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.4/MuseDesktop-0.7.4-setup-x64.exe) · [Portable MuseDesktop-0.7.4-portable-x64.exe](https://github.com/zhenzk/muse-desktop/releases/download/v0.7.4/MuseDesktop-0.7.4-portable-x64.exe) |
 
 - v0.7.0 also shipped macOS and Linux builds (see the
   [v0.7.0 release](https://github.com/zhenzk/muse-desktop/releases/tag/v0.7.0));
@@ -236,8 +243,8 @@ npm run dist:win     # Windows: NSIS installer + portable
 
 Build output is in `dist/`:
 
-- `MuseDesktop-0.7.3-setup-x64.exe`: Windows NSIS installer
-- `MuseDesktop-0.7.3-portable-x64.exe`: Windows portable build
+- `MuseDesktop-0.7.4-setup-x64.exe`: Windows NSIS installer
+- `MuseDesktop-0.7.4-portable-x64.exe`: Windows portable build
 
 To see only the unpacked directory (no installer):
 

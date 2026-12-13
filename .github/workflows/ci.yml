@@ -26,9 +26,11 @@ jobs:
           node --check src/preload.js
           node --check src/themes.js
           node --check src/url-policy.js
+          node --check src/context-menu.js
           node --check tests/url-policy.test.js
+          node --check tests/context-menu.test.js
           node --check scripts/check-version.js
       - name: Version single-source guard
         run: npm run check-version
-      - name: URL policy unit tests
+      - name: Unit tests (URL policy + context menu)
         run: npm test
