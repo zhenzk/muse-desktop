@@ -16,7 +16,7 @@
     "pack:win-dir": "electron-builder --win --x64 --dir",
     "start": "electron .",
     "check-version": "node scripts/check-version.js",
-    "test": "node --test tests/url-policy.test.js tests/context-menu.test.js"
+    "test": "node --test tests/url-policy.test.js tests/context-menu.test.js tests/proxy.test.js"
   },
   "version": "0.7.4",
   "dependencies": {

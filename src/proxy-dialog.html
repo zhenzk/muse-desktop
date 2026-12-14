@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>代理设置</title>
+<style>
+  /* Same palette variables as the welcome page (src/themes.js);
+     main injects the current theme's values on init. */
+  :root {
+    --bg: #f7f7f5; --card: #ffffff; --text: #1c1c1e; --lead: #3f3f46;
+    --muted: #6b7280; --accent: #0f766e; --accent-hover: #0d5c56;
+    --accent-soft: #e6f4f1; --border: #e5e7eb;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 20px 22px; background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", "Microsoft YaHei", sans-serif; font-size: 14px;
+  }
+  h1 { font-size: 16px; margin: 0 0 6px; font-weight: 600; }
+  p.hint { color: var(--muted); margin: 0 0 16px; line-height: 1.6; font-size: 13px; }
+  label { display: block; margin: 14px 0 6px; color: var(--lead); font-size: 13px; }
+  .row { display: flex; gap: 8px; }
+  input[type="text"] {
+    flex: 1; width: 100%; min-width: 0; padding: 8px 10px; font-size: 14px;
+    color: var(--text); background: var(--card);
+    border: 1px solid var(--border); border-radius: 6px; outline: none;
+  }
+  input[type="text"]:focus { border-color: var(--accent); }
+  button {
+    padding: 8px 16px; font-size: 14px; border-radius: 6px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--card); color: var(--text);
+  }
+  button:hover { background: var(--accent-soft); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: var(--accent-hover); }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+  #error { color: #b91c1c; min-height: 20px; margin-top: 14px; font-size: 13px; line-height: 1.5; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+  <h1 id="title">代理设置</h1>
+  <p class="hint" id="hint"></p>
+
+  <div id="custom-fields" class="hidden">
+    <label for="customUrl">代理地址（http / https / socks5，二选一填这个或下面的 PAC）</label>
+    <input type="text" id="customUrl" placeholder="socks5://127.0.0.1:7890" spellcheck="false">
+    <label for="pacUrl">PAC 脚本地址（填了这个则以 PAC 为准）</label>
+    <input type="text" id="pacUrl" placeholder="http://127.0.0.1:7890/proxy.pac" spellcheck="false">
+  </div>
+
+  <div id="xray-fields" class="hidden">
+    <label for="xrayExePath">xray.exe 路径（留空则自动找应用目录 / userData 下的 xray 文件夹）</label>
+    <div class="row">
+      <input type="text" id="xrayExePath" placeholder="C:\Tools\xray\xray.exe" spellcheck="false">
+      <button type="button" id="browse-exe">选择…</button>
+    </div>
+    <label for="xrayConfigPath">Xray 配置文件路径（你自己的 config.json，留空自动找）</label>
+    <div class="row">
+      <input type="text" id="xrayConfigPath" placeholder="C:\Tools\xray\config.json" spellcheck="false">
+      <button type="button" id="browse-config">选择…</button>
+    </div>
+  </div>
+
+  <div id="error"></div>
+  <div class="actions">
+    <button type="button" id="cancel">取消</button>
+    <button type="button" id="save" class="primary">保存并应用</button>
+  </div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  let kind = 'custom';
+
+  async function init() {
+    const data = await window.proxyDialog.init();
+    if (!data) return;
+    kind = data.kind;
+    for (const [k, v] of Object.entries(data.themeVars || {})) {
+      document.documentElement.style.setProperty(k, v);
+    }
+    if (kind === 'xray') {
+      $('title').textContent = 'Xray sidecar 设置';
+      $('hint').textContent = '本应用不内置 xray.exe，也不提供节点：请从 Xray 官方 Release 下载二进制，'
+        + '配置用你自己的 config.json（需含一个本地 socks 入站，端口以配置文件为准）。'
+        + '保存后应用会启动 xray 并把窗口流量指向它的本地 SOCKS 端口。';
+      $('xray-fields').classList.remove('hidden');
+      $('xrayExePath').value = data.values.xrayExePath || '';
+      $('xrayConfigPath').value = data.values.xrayConfigPath || '';
+    } else {
+      $('title').textContent = '自定义代理';
+      $('hint').textContent = '填你本机代理客户端的本地地址即可，例如 mihomo / sing-box 的 '
+        + 'socks5://127.0.0.1:7890。不支持带账号密码的地址（设置是明文保存）。'
+        + '代理失效时连接会被阻断，不会悄悄改走直连。';
+      $('custom-fields').classList.remove('hidden');
+      $('customUrl').value = data.values.customUrl || '';
+      $('pacUrl').value = data.values.pacUrl || '';
+    }
+  }
+
+  $('browse-exe').addEventListener('click', async () => {
+    const p = await window.proxyDialog.browse('exe');
+    if (p) $('xrayExePath').value = p;
+  });
+  $('browse-config').addEventListener('click', async () => {
+    const p = await window.proxyDialog.browse('config');
+    if (p) $('xrayConfigPath').value = p;
+  });
+  $('cancel').addEventListener('click', () => window.proxyDialog.cancel());
+  $('save').addEventListener('click', async () => {
+    $('error').textContent = '';
+    const values = kind === 'xray'
+      ? { xrayExePath: $('xrayExePath').value.trim(), xrayConfigPath: $('xrayConfigPath').value.trim() }
+      : { customUrl: $('customUrl').value.trim(), pacUrl: $('pacUrl').value.trim() };
+    const result = await window.proxyDialog.submit(values);
+    if (result && !result.ok) $('error').textContent = result.error || '保存失败';
+    // On success the main process closes this window.
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('save').click();
+    if (e.key === 'Escape') window.proxyDialog.cancel();
+  });
+
+  init();
+</script>
+</body>
+</html>

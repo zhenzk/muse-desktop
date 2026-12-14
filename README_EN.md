@@ -145,6 +145,66 @@ you for your password, and it never sees or stores your password.
 - The menu bar is hidden by default on Windows (press `Alt` to show
   it).
 
+## Proxy
+
+On networks where muse.ai cannot be reached directly, the app's
+windows can go through a proxy you already have. Entry point:
+"Settings → Proxy" (app menu and tray menu). Four modes, shared by
+all account windows and the quick-chat popup; switching reloads the
+pages:
+
+- **Direct** (default): no proxy, same as previous versions.
+- **System proxy**: follow the Windows system proxy settings.
+- **Custom proxy**: the local address of your own proxy client
+  (http / https / socks5, port required), or a PAC script URL (PAC
+  wins if both are set). Examples: mihomo's default mixed port
+  `socks5://127.0.0.1:7890`; sing-box commonly
+  `socks5://127.0.0.1:10808` (use your client's actual inbound
+  port). Proxy URLs with a username/password are rejected:
+  `settings.json` is plain text and this app does not store proxy
+  credentials. Front an authenticated remote proxy with a local
+  client instead, then enter the local address.
+- **Xray sidecar (bring your own core and config)**: the app starts
+  and stops an [Xray-core](https://github.com/XTLS/Xray-core) binary
+  you provide (`xray run -c <your config>`) and routes the windows
+  through the local socks inbound in your config. **This repository
+  and the installer bundle no xray.exe and provide no nodes or
+  subscriptions** — download the Windows build
+  (`Xray-windows-64.zip`) from Xray's official releases, then point
+  "Settings → Proxy → Xray paths and config" at your `xray.exe` and
+  your own `config.json`; or place them in an `xray` folder under
+  the app directory / userData (`xray/xray.exe` +
+  `xray/config.json`) and the app finds them automatically. Your
+  config file is authoritative and is never rewritten; it needs a
+  local socks inbound, e.g.
+  `{"tag":"socks-in","listen":"127.0.0.1","port":10808,"protocol":"socks","settings":{"udp":true}}`
+  (the port comes from your config). Xray-core is MPL-2.0: using a
+  copy you downloaded is fine; redistributing a modified Xray
+  binary carries MPL-2.0 obligations (such as source availability),
+  and this project's MIT license does not cover Xray itself.
+
+"Test connection" makes one real request to muse.ai through the
+current proxy setting and reports the result (the proxy Chromium
+resolved, plus the HTTP status or the error).
+
+**Fail-closed**: in custom / Xray mode, if the proxy is unavailable
+(no address set, xray failed to start, process exited), connections
+are blocked with an explanatory dialog — never silently direct.
+
+**Risk and disclaimer**: this app only routes its windows to the
+proxy endpoint you specify. It provides no nodes, guarantees no
+connectivity, and **does not guarantee account safety**. Using a
+proxy (especially shared nodes, datacenter IPs, or frequently
+changing exit IPs / regions) may trigger Meta's account risk
+controls and can lead to restrictions or bans; that risk is yours.
+Prefer your own stable, dedicated exit and do not hop regions.
+Scraped free shared proxy IPs (mostly transparent proxies of
+uncontrolled origin and safety) are exactly the highest-risk option
+for both bans and security; this project does not integrate or
+recommend them.
+Follow local laws and Meta's terms; this feature is for accessing
+your own account lawfully.
+
 ## Command-line flags for development
 
 ```powershell
@@ -283,7 +343,9 @@ Actions page starts a build.
   id / display name / session partition, window position and size,
   per-account zoom, dual-window switch, signed-in flag) and
   `settings.json` (launch at login, hide to tray, check for updates
-  at startup, theme). No account or chat content is stored.
+  at startup, theme, proxy mode and address — never proxy
+  credentials; credentialed proxy URLs are rejected). No account or
+  chat content is stored.
 
 ## Tech
 

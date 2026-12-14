@@ -11,15 +11,19 @@
  * stores profiles (id, label, session partition, a signedIn flag),
  * window bounds, per-profile zoom and the dual-mode flag in
  * profiles.json, plus settings (openAtLogin, closeToTray,
- * checkUpdateOnStartup) in settings.json under the app's userData
- * directory.
+ * checkUpdateOnStartup, theme, proxy) in settings.json under the
+ * app's userData directory. Proxy settings never contain
+ * credentials (see src/proxy.js).
  */
 
-const { app, BrowserWindow, Tray, Menu, nativeImage, shell, ipcMain, dialog, screen, globalShortcut, Notification, clipboard } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, shell, ipcMain, dialog, screen, globalShortcut, Notification, clipboard, session, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const nodeNet = require('net');
+const { spawn } = require('child_process');
 const { DEFAULT_THEME_ID, isThemeId, resolveTheme, themeList } = require('./themes');
 const urlPolicy = require('./url-policy');
+const proxyLib = require('./proxy');
 const { buildContextMenuItems } = require('./context-menu');
 
 // electron-updater is optional at runtime: if it fails to load, the
@@ -77,7 +81,13 @@ process.on('unhandledRejection', (reason) => log('unhandledRejection:', (reason 
 // ---------------------------------------------------------------- settings
 
 function defaultSettings() {
-  return { openAtLogin: false, closeToTray: true, checkUpdateOnStartup: false, theme: DEFAULT_THEME_ID };
+  return {
+    openAtLogin: false,
+    closeToTray: true,
+    checkUpdateOnStartup: false,
+    theme: DEFAULT_THEME_ID,
+    proxy: proxyLib.defaultProxySettings(),
+  };
 }
 
 function loadSettings() {
@@ -85,6 +95,9 @@ function loadSettings() {
     const raw = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
     const merged = { ...defaultSettings(), ...(raw || {}) };
     if (!isThemeId(merged.theme)) merged.theme = DEFAULT_THEME_ID;
+    // Old settings.json files have no proxy section; normalize
+    // fills defaults (direct) and validates hand-edited values.
+    merged.proxy = proxyLib.normalizeProxySettings(merged.proxy);
     return merged;
   } catch {
     return defaultSettings();
@@ -175,6 +188,456 @@ function applyLoginItem() {
   } catch (err) {
     log('setLoginItemSettings failed:', err.message);
   }
+}
+
+// ---------------------------------------------------------------- proxy (feat/proxy-support)
+//
+// Four modes (src/proxy.js has the pure logic + rationale):
+// direct / system / custom (user's own local proxy address or PAC)
+// / xray (user-supplied Xray-core binary + config run as a sidecar).
+// No nodes, no subscriptions, no bundled binary. Fail-closed: when
+// a configured proxy is unavailable, sessions get a blocking proxy
+// instead of silently going direct.
+
+const allSessions = new Set(); // every session that must follow the proxy setting
+let proxyDialogWin = null;
+let proxyDialogKind = 'custom';
+
+const xrayState = {
+  proc: null,
+  port: null,
+  exePath: '',
+  configPath: '',
+  logTail: [],
+  lastError: '',
+  stopping: false,
+};
+
+function xrayRuntime() {
+  return { xrayRunning: !!(xrayState.proc && !xrayState.proc.killed), xrayPort: xrayState.port };
+}
+
+async function applyProxyToSession(ses, label) {
+  if (!ses || typeof ses.setProxy !== 'function') return;
+  const { config, description, error } = proxyLib.buildSessionProxyConfig(settings.proxy, xrayRuntime());
+  try {
+    await ses.setProxy(config);
+    log('proxy applied to session', label + ':', description);
+    if (error) log('proxy warning:', error);
+  } catch (err) {
+    log('proxy apply failed for session', label + ':', err.message);
+  }
+}
+
+async function applyProxyToAllSessions(reload) {
+  for (const ses of allSessions) await applyProxyToSession(ses, '(all)');
+  if (reload) {
+    for (const win of windows.values()) {
+      if (win && !win.isDestroyed()) win.webContents.reload();
+    }
+    if (quickWin && !quickWin.isDestroyed()) quickWin.webContents.reload();
+  }
+}
+
+// Pre-apply the proxy to every profile session before the first
+// window loads, so the first navigation already uses it (setProxy
+// is async; configuring after loadURL would race the first load).
+async function preApplyProxyToProfileSessions() {
+  for (const p of state.profiles) {
+    try {
+      const ses = p.partition ? session.fromPartition(p.partition) : session.defaultSession;
+      allSessions.add(ses);
+    } catch (err) {
+      log('proxy: could not get session for profile', p.id + ':', err.message);
+    }
+  }
+  await applyProxyToAllSessions(false);
+}
+
+function resolveXrayFile(kind, configured) {
+  if (configured) return fs.existsSync(configured) ? configured : null;
+  const bases = [app.getPath('userData'), path.dirname(process.execPath), path.join(__dirname, '..')];
+  for (const base of bases) {
+    for (const rel of proxyLib.xrayCandidateRelPaths(kind, process.platform)) {
+      const candidate = path.join(base, ...rel);
+      if (fs.existsSync(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
+function tcpConnectable(port, timeoutMs) {
+  return new Promise((resolve) => {
+    const sock = nodeNet.connect({ host: '127.0.0.1', port });
+    const done = (ok) => { try { sock.destroy(); } catch { /* ignore */ } resolve(ok); };
+    sock.setTimeout(timeoutMs, () => done(false));
+    sock.once('connect', () => done(true));
+    sock.once('error', () => done(false));
+  });
+}
+
+async function waitForXrayPort(port, proc, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (proc.exitCode !== null) return false;
+    if (await tcpConnectable(port, 500)) return true;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return false;
+}
+
+// Start the Xray sidecar. Returns { ok, error? }. The user's config
+// file is authoritative for the local SOCKS port and is never
+// rewritten (it contains their server credentials; copying it to a
+// temp file to inject an inbound would spread those around).
+async function startXray() {
+  if (xrayState.proc && !xrayState.proc.killed) {
+    return { ok: true, alreadyRunning: true, port: xrayState.port };
+  }
+  const exePath = resolveXrayFile('exe', settings.proxy.xrayExePath);
+  if (!exePath) {
+    const error = settings.proxy.xrayExePath
+      ? `找不到 xray 可执行文件：${settings.proxy.xrayExePath}`
+      : '找不到 xray 可执行文件：请在「设置 → 代理 → 设置 Xray 路径与配置」里指定，或把 xray.exe 放到应用目录/userData 的 xray 文件夹下（本应用不内置该二进制，获取方式见 README）';
+    xrayState.lastError = error;
+    log('xray start failed:', error);
+    return { ok: false, error };
+  }
+  const configPath = resolveXrayFile('config', settings.proxy.xrayConfigPath);
+  if (!configPath) {
+    const error = settings.proxy.xrayConfigPath
+      ? `找不到 Xray 配置文件：${settings.proxy.xrayConfigPath}`
+      : '找不到 Xray 配置文件：请指定你自己的 config.json 路径，或放到应用目录/userData 的 xray 文件夹下';
+    xrayState.lastError = error;
+    log('xray start failed:', error);
+    return { ok: false, error };
+  }
+  let port = null;
+  try {
+    const configObj = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    port = proxyLib.extractXraySocksPort(configObj);
+  } catch (err) {
+    const error = `Xray 配置文件不是合法 JSON：${err.message}`;
+    xrayState.lastError = error;
+    log('xray start failed:', error);
+    return { ok: false, error };
+  }
+  if (!port) {
+    const error = 'Xray 配置里没有本地 socks 入站。请在 config.json 的 inbounds 里加一个，例如 {"tag":"socks-in","listen":"127.0.0.1","port":10808,"protocol":"socks","settings":{"udp":true}}（端口以你的配置为准）';
+    xrayState.lastError = error;
+    log('xray start failed:', error);
+    return { ok: false, error };
+  }
+  if (await tcpConnectable(port, 500)) {
+    const error = `本地端口 ${port} 已被占用（可能已有代理客户端在跑）。请关掉占用它的程序，或改 config.json 里的 socks 入站端口`;
+    xrayState.lastError = error;
+    log('xray start failed:', error);
+    return { ok: false, error };
+  }
+
+  xrayState.logTail = [];
+  xrayState.stopping = false;
+  let proc;
+  try {
+    proc = spawn(exePath, ['run', '-c', configPath], {
+      cwd: path.dirname(exePath),
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (err) {
+    const error = `启动 xray 失败：${err.message}`;
+    xrayState.lastError = error;
+    log('xray start failed:', error);
+    return { ok: false, error };
+  }
+  xrayState.proc = proc;
+  xrayState.port = port;
+  xrayState.exePath = exePath;
+  xrayState.configPath = configPath;
+  const capture = (chunk) => {
+    for (const line of String(chunk).split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      xrayState.logTail.push(line.trim());
+      if (xrayState.logTail.length > 50) xrayState.logTail.shift();
+    }
+  };
+  proc.stdout.on('data', capture);
+  proc.stderr.on('data', capture);
+  proc.on('error', (err) => {
+    log('xray process error:', err.message);
+    xrayState.lastError = err.message;
+  });
+  proc.on('exit', (code, signal) => {
+    log('xray exited, code:', code, 'signal:', signal, 'intentional:', xrayState.stopping);
+    const wasRunning = xrayState.proc === proc;
+    if (wasRunning) {
+      xrayState.proc = null;
+      xrayState.port = null;
+    }
+    if (!xrayState.stopping && !quitting && settings.proxy.mode === 'xray') {
+      // Fail closed: re-apply so sessions get the blocking proxy,
+      // never a silent direct connection.
+      applyProxyToAllSessions(false).catch((err) => log('proxy re-apply after xray exit failed:', err.message));
+      dialog.showMessageBox({
+        type: 'warning',
+        title: 'Xray 已退出',
+        message: 'Xray sidecar 意外退出，连接已被阻断（不会改走直连）。',
+        detail: xrayState.logTail.slice(-5).join('\n') || `退出码 ${code}`,
+        buttons: ['知道了'],
+      }).catch(() => { /* dialog unavailable */ });
+    }
+    refreshMenus();
+  });
+
+  const ready = await waitForXrayPort(port, proc, 8000);
+  if (!ready) {
+    const tail = xrayState.logTail.slice(-5).join('\n');
+    const error = proc.exitCode !== null
+      ? `xray 启动后立即退出（退出码 ${proc.exitCode}）${tail ? '：\n' + tail : ''}`
+      : `xray 已启动但本地端口 ${port} 在 8 秒内没有监听${tail ? '：\n' + tail : ''}`;
+    xrayState.lastError = error;
+    log('xray start failed:', error);
+    stopXray();
+    return { ok: false, error };
+  }
+  xrayState.lastError = '';
+  if (settings.proxy.xrayLocalPort !== port) {
+    log('xray local port from config:', port, '(settings had', settings.proxy.xrayLocalPort + ', config wins)');
+    settings.proxy.xrayLocalPort = port;
+    saveSettings();
+  }
+  log('xray running, pid:', proc.pid, 'socks: 127.0.0.1:' + port, 'exe:', exePath, 'config:', configPath);
+  refreshMenus();
+  return { ok: true, port };
+}
+
+function stopXray() {
+  const proc = xrayState.proc;
+  if (!proc) return;
+  xrayState.stopping = true;
+  xrayState.proc = null;
+  xrayState.port = null;
+  try {
+    proc.kill();
+    log('xray stop requested, pid:', proc.pid);
+  } catch (err) {
+    log('xray kill failed:', err.message);
+  }
+  refreshMenus();
+}
+
+async function setProxyMode(mode) {
+  if (!proxyLib.isProxyMode(mode)) return;
+  if (mode === 'custom' && !settings.proxy.customUrl && !settings.proxy.pacUrl) {
+    openProxyDialog('custom');
+    return;
+  }
+  if (mode === 'xray') {
+    const r = await startXray();
+    if (!r.ok) {
+      const { response } = await dialog.showMessageBox({
+        type: 'warning',
+        title: 'Xray 启动失败',
+        message: 'Xray sidecar 没能启动，代理模式未切换。',
+        detail: r.error,
+        buttons: ['打开 Xray 设置', '取消'],
+        defaultId: 0,
+        cancelId: 1,
+      });
+      if (response === 0) openProxyDialog('xray');
+      refreshMenus();
+      return;
+    }
+  } else if (settings.proxy.mode === 'xray') {
+    stopXray();
+  }
+  settings.proxy.mode = mode;
+  saveSettings();
+  log('proxy mode set to:', mode, '-', proxyLib.describeProxy(settings.proxy, xrayRuntime()));
+  await applyProxyToAllSessions(true);
+  refreshMenus();
+}
+
+function openProxyDialog(kind) {
+  proxyDialogKind = kind;
+  if (proxyDialogWin && !proxyDialogWin.isDestroyed()) {
+    proxyDialogWin.focus();
+    return;
+  }
+  const win = new BrowserWindow({
+    width: 560,
+    height: kind === 'xray' ? 430 : 400,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    autoHideMenuBar: true,
+    backgroundColor: currentTheme().windowBg,
+    title: kind === 'xray' ? 'Xray sidecar 设置' : '自定义代理',
+    parent: getActiveWindow() || undefined,
+    modal: !!getActiveWindow(),
+    webPreferences: {
+      preload: path.join(__dirname, 'proxy-preload.js'),
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+    },
+  });
+  proxyDialogWin = win;
+  win.setMenuBarVisibility(false);
+  win.loadFile(path.join(__dirname, 'proxy-dialog.html'));
+  win.on('closed', () => { if (proxyDialogWin === win) proxyDialogWin = null; });
+}
+
+function isProxyDialogSender(event) {
+  return !!(proxyDialogWin && !proxyDialogWin.isDestroyed() && event.sender === proxyDialogWin.webContents);
+}
+
+async function handleProxyDialogSubmit(values) {
+  const v = values || {};
+  if (proxyDialogKind === 'custom') {
+    const customUrl = String(v.customUrl || '').trim();
+    const pacUrl = String(v.pacUrl || '').trim();
+    if (!customUrl && !pacUrl) return { ok: false, error: '请填代理地址或 PAC 地址（至少一个）' };
+    let normalizedCustom = '';
+    let normalizedPac = '';
+    if (customUrl) {
+      const p = proxyLib.parseProxyUrl(customUrl);
+      if (!p.ok) return { ok: false, error: p.error };
+      normalizedCustom = p.url;
+    }
+    if (pacUrl) {
+      const p = proxyLib.parsePacUrl(pacUrl);
+      if (!p.ok) return { ok: false, error: p.error };
+      normalizedPac = p.url;
+    }
+    settings.proxy.customUrl = normalizedCustom;
+    settings.proxy.pacUrl = normalizedPac;
+    if (settings.proxy.mode === 'xray') stopXray();
+    settings.proxy.mode = 'custom';
+    saveSettings();
+    log('proxy custom saved:', proxyLib.describeProxy(settings.proxy, xrayRuntime()));
+    if (proxyDialogWin && !proxyDialogWin.isDestroyed()) proxyDialogWin.close();
+    await applyProxyToAllSessions(true);
+    refreshMenus();
+    return { ok: true };
+  }
+  // xray kind: save paths, then actually start it before closing,
+  // so a bad path/config is reported in the dialog, not after.
+  settings.proxy.xrayExePath = String(v.xrayExePath || '').trim();
+  settings.proxy.xrayConfigPath = String(v.xrayConfigPath || '').trim();
+  saveSettings();
+  stopXray();
+  const r = await startXray();
+  if (!r.ok) return { ok: false, error: r.error };
+  settings.proxy.mode = 'xray';
+  saveSettings();
+  log('proxy xray saved and running on port', r.port);
+  if (proxyDialogWin && !proxyDialogWin.isDestroyed()) proxyDialogWin.close();
+  await applyProxyToAllSessions(true);
+  refreshMenus();
+  return { ok: true };
+}
+
+// One real request to muse.ai through the currently configured
+// proxy, on a throwaway session so cookies/state are untouched.
+async function testProxyConnection() {
+  const description = proxyLib.describeProxy(settings.proxy, xrayRuntime());
+  log('proxy test started:', description);
+  const testSession = session.fromPartition('persist:proxy-test');
+  await applyProxyToSession(testSession, 'proxy-test');
+  let resolved = '';
+  try {
+    resolved = await testSession.resolveProxy(MUSE_URL);
+  } catch (err) {
+    resolved = `(resolveProxy 失败：${err.message})`;
+  }
+  const result = await new Promise((resolve) => {
+    let settled = false;
+    const done = (r) => { if (!settled) { settled = true; resolve(r); } };
+    let req;
+    try {
+      req = net.request({ method: 'GET', url: MUSE_URL, session: testSession, useSessionCookies: false });
+    } catch (err) {
+      done({ ok: false, error: err.message });
+      return;
+    }
+    const timer = setTimeout(() => {
+      try { req.abort(); } catch { /* ignore */ }
+      done({ ok: false, error: '15 秒超时' });
+    }, 15000);
+    req.on('response', (res) => {
+      clearTimeout(timer);
+      res.on('data', () => { /* drain */ });
+      done({ ok: true, status: res.statusCode });
+      try { req.abort(); } catch { /* headers are enough */ }
+    });
+    req.on('error', (err) => {
+      clearTimeout(timer);
+      done({ ok: false, error: err.message });
+    });
+    req.end();
+  });
+  log('proxy test result:', JSON.stringify(result), 'resolved:', resolved);
+  await dialog.showMessageBox({
+    type: result.ok ? 'info' : 'warning',
+    title: '代理连接测试',
+    message: result.ok ? `连接成功（HTTP ${result.status}）` : '连接失败',
+    detail: [
+      `当前模式：${description}`,
+      `Chromium 解析结果：${resolved || '(无)'}`,
+      result.ok
+        ? '已通过当前代理设置请求到 muse.ai。注意：能连通不代表账号一定安全，出口 IP 与地区请自行把控。'
+        : `错误：${result.error}。请检查代理客户端是否在跑、地址/端口是否正确。`,
+    ].join('\n'),
+    buttons: ['知道了'],
+  });
+  return result;
+}
+
+function proxyMenuItems() {
+  const mode = settings.proxy.mode;
+  const xrayRunning = xrayRuntime().xrayRunning;
+  const radio = (label, value) => ({
+    label,
+    type: 'radio',
+    checked: mode === value,
+    click: () => { setProxyMode(value).catch((err) => log('setProxyMode failed:', err.message)); },
+  });
+  return [
+    radio('直连', 'direct'),
+    radio('跟随系统代理', 'system'),
+    radio('自定义代理…', 'custom'),
+    radio('Xray sidecar（自备内核与配置）', 'xray'),
+    { type: 'separator' },
+    { label: '设置自定义代理地址…', click: () => openProxyDialog('custom') },
+    { label: '设置 Xray 路径与配置…', click: () => openProxyDialog('xray') },
+    { type: 'separator' },
+    {
+      label: xrayRunning
+        ? `Xray 状态：运行中（127.0.0.1:${xrayState.port}）`
+        : `Xray 状态：未运行${xrayState.lastError ? '（上次失败，见日志）' : ''}`,
+      enabled: false,
+    },
+    xrayRunning
+      ? { label: '停止 Xray', click: () => { stopXray(); applyProxyToAllSessions(true).catch(() => {}); } }
+      : {
+          label: '启动 Xray',
+          click: () => {
+            startXray().then(async (r) => {
+              if (r.ok && settings.proxy.mode === 'xray') await applyProxyToAllSessions(true);
+              else if (!r.ok) {
+                await dialog.showMessageBox({
+                  type: 'warning', title: 'Xray 启动失败', message: 'Xray sidecar 没能启动。',
+                  detail: r.error, buttons: ['知道了'],
+                });
+              }
+              refreshMenus();
+            }).catch((err) => log('startXray from menu failed:', err.message));
+          },
+        },
+    { type: 'separator' },
+    { label: '测试连接（请求 muse.ai）', click: () => { testProxyConnection().catch((err) => log('proxy test failed:', err.message)); } },
+  ];
 }
 
 // ---------------------------------------------------------------- profiles state
@@ -370,7 +833,12 @@ const configuredSessions = new Set();
 // is skipped by the Set below). Without a permission handler Electron
 // denies media requests, so muse.ai voice input would never start.
 function configureSession(ses, label) {
-  if (!ses || configuredSessions.has(ses)) return;
+  if (!ses) return;
+  // Every profile/quick-chat session follows the proxy setting,
+  // including ones created after a mode switch.
+  allSessions.add(ses);
+  applyProxyToSession(ses, label).catch((err) => log('proxy apply failed:', err.message));
+  if (configuredSessions.has(ses)) return;
   configuredSessions.add(ses);
 
   // navigator.permissions.query() consults this; only muse.ai / Meta
@@ -1249,6 +1717,8 @@ function settingsMenuItems() {
         refreshMenus();
       },
     },
+    { type: 'separator' },
+    { label: '代理', submenu: proxyMenuItems() },
   ];
 }
 
@@ -1415,6 +1885,13 @@ for (const a of argv) {
   const m = a.match(/^--screenshot=(.+)$/);
   if (m) cliScreenshot = m[1];
 }
+// Dev flag: open the proxy settings dialog at startup (custom|xray),
+// so its UI can be exercised/screenshot without clicking menus.
+let cliProxyDialog = null;
+for (const a of argv) {
+  const m = a.match(/^--proxy-dialog=(custom|xray)$/);
+  if (m) cliProxyDialog = m[1];
+}
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -1450,7 +1927,42 @@ if (!gotLock) {
   ipcMain.handle('get-theme', (event) => (isWelcomeSender(event) ? themePayload() : null));
   ipcMain.handle('set-theme', (event, id) => (isWelcomeSender(event) ? setTheme(id) : null));
 
-  app.whenReady().then(() => {
+  // Proxy dialog IPC: only the dialog window itself may call these.
+  ipcMain.handle('proxy-dialog-init', (event) => {
+    if (!isProxyDialogSender(event)) return null;
+    return {
+      kind: proxyDialogKind,
+      themeVars: currentTheme().vars,
+      values: {
+        customUrl: settings.proxy.customUrl,
+        pacUrl: settings.proxy.pacUrl,
+        xrayExePath: settings.proxy.xrayExePath,
+        xrayConfigPath: settings.proxy.xrayConfigPath,
+      },
+    };
+  });
+  ipcMain.handle('proxy-dialog-submit', async (event, values) => {
+    if (!isProxyDialogSender(event)) return { ok: false, error: '来源不合法' };
+    return handleProxyDialogSubmit(values);
+  });
+  ipcMain.handle('proxy-dialog-cancel', (event) => {
+    if (!isProxyDialogSender(event)) return;
+    if (proxyDialogWin && !proxyDialogWin.isDestroyed()) proxyDialogWin.close();
+  });
+  ipcMain.handle('proxy-dialog-browse', async (event, kind) => {
+    if (!isProxyDialogSender(event)) return null;
+    const isExe = kind === 'exe';
+    const { canceled, filePaths } = await dialog.showOpenDialog(proxyDialogWin, {
+      title: isExe ? '选择 xray 可执行文件' : '选择 Xray 配置文件',
+      properties: ['openFile'],
+      filters: isExe
+        ? [{ name: 'xray 可执行文件', extensions: process.platform === 'win32' ? ['exe'] : ['*'] }]
+        : [{ name: 'Xray 配置 (JSON)', extensions: ['json'] }],
+    });
+    return canceled || !filePaths.length ? null : filePaths[0];
+  });
+
+  app.whenReady().then(async () => {
     log('app ready, version', APP_VERSION, 'electron', process.versions.electron, 'node', process.versions.node);
     log('state loaded:', state.profiles.length, 'profiles, dualMode:', state.dualMode);
     log('settings loaded:', JSON.stringify(settings));
@@ -1461,9 +1973,28 @@ if (!gotLock) {
     if (cliTestNotification) log('cli: --test-notification');
     if (cliOpenUrl) log('cli: --open-url=' + cliOpenUrl);
     if (cliScreenshot) log('cli: --screenshot=' + cliScreenshot);
+    if (cliProxyDialog) log('cli: --proxy-dialog=' + cliProxyDialog);
     buildMenu();
     createTray();
     refreshMenus();
+
+    // Proxy: in xray mode bring the sidecar up before any window
+    // loads; on failure sessions stay fail-closed (blocking proxy)
+    // and the user is told why instead of silently going direct.
+    if (settings.proxy.mode === 'xray') {
+      const r = await startXray();
+      if (!r.ok) {
+        dialog.showMessageBox({
+          type: 'warning',
+          title: 'Xray 启动失败',
+          message: '上次设置的 Xray sidecar 没能启动，连接已被阻断（不会改走直连）。',
+          detail: r.error + '\n可在「设置 → 代理」里修正路径/配置，或切换到其他代理模式。',
+          buttons: ['知道了'],
+        }).catch(() => { /* dialog unavailable */ });
+      }
+    }
+    await preApplyProxyToProfileSessions();
+    log('proxy ready:', proxyLib.describeProxy(settings.proxy, xrayRuntime()));
 
     applyLoginItem();
     log('notifications supported:', Notification.isSupported());
@@ -1512,12 +2043,14 @@ if (!gotLock) {
     }
 
     if (cliQuickChat) showQuickChat();
+    if (cliProxyDialog) openProxyDialog(cliProxyDialog);
     if (cliTestNotification) showTestNotification();
     // Dev flag: capture the default window (welcome page, fresh state)
     // to a PNG and quit. Used to produce the real README screenshots;
     // it exercises the same theme pipeline as a normal launch.
     if (cliScreenshot) {
-      const target = windows.get('default') || mainWin;
+      const target = (proxyDialogWin && !proxyDialogWin.isDestroyed() ? proxyDialogWin : null)
+        || windows.get('default') || mainWin;
       const takeShot = () => {
         setTimeout(() => {
           if (!target || target.isDestroyed()) {
@@ -1572,6 +2105,7 @@ if (!gotLock) {
 
   app.on('before-quit', () => {
     quitting = true;
+    stopXray();
     for (const win of windows.values()) {
       saveWindowBounds(win);
       flushSessionStorage(win, 'before quit');

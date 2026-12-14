@@ -3,3 +3,9 @@ dist/
 *.log
 .DS_Store
 dist-release/
+
+# User-supplied Xray sidecar: never commit the binary or a config
+# (configs contain server credentials).
+xray/
+xray.exe
+xray-config.json
