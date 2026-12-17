@@ -1,5 +1,11 @@
 # Muse Desktop (Unofficial)
 
+> **项目已停更（2026-12-17）**：Meta 官方 Muse for Windows 已于
+> 2026-12-15 在微软商店发布（搜索「Muse from Meta」，或打开
+> [商店页面](https://apps.microsoft.com/detail/9ppfk9b2fp5m)）。
+> 官方版已覆盖本项目的用途，本项目停止维护：不再更新、不再修 bug。
+> 仓库保留供参考，已有版本仍可下载使用，但建议改用官方版。
+
 [![CI](https://github.com/zhenzk/muse-desktop/actions/workflows/ci.yml/badge.svg)](https://github.com/zhenzk/muse-desktop/actions/workflows/ci.yml)
 [![Build](https://github.com/zhenzk/muse-desktop/actions/workflows/build-windows.yml/badge.svg)](https://github.com/zhenzk/muse-desktop/actions/workflows/build-windows.yml)
 [![Latest release](https://img.shields.io/github/v/release/zhenzk/muse-desktop)](https://github.com/zhenzk/muse-desktop/releases/latest)

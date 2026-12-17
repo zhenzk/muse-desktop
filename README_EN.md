@@ -1,5 +1,14 @@
 # Muse Desktop (Unofficial)
 
+> **This project is discontinued (2026-12-17).** Meta's official
+> Muse for Windows was released on the Microsoft Store on 2026-12-15
+> (search for "Muse from Meta", or open the
+> [Store listing](https://apps.microsoft.com/detail/9ppfk9b2fp5m)).
+> The official app covers what this project set out to do, so this
+> project is no longer maintained: no updates and no bug fixes.
+> The repository stays up for reference and existing releases still
+> work, but please use the official app instead.
+
 [![CI](https://github.com/zhenzk/muse-desktop/actions/workflows/ci.yml/badge.svg)](https://github.com/zhenzk/muse-desktop/actions/workflows/ci.yml)
 [![Build](https://github.com/zhenzk/muse-desktop/actions/workflows/build-windows.yml/badge.svg)](https://github.com/zhenzk/muse-desktop/actions/workflows/build-windows.yml)
 [![Latest release](https://img.shields.io/github/v/release/zhenzk/muse-desktop)](https://github.com/zhenzk/muse-desktop/releases/latest)
